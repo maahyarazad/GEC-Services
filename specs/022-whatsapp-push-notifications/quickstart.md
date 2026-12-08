@@ -21,9 +21,10 @@ Expected: all `test:push` tests pass without Firebase credentials.
 |---|---|---|
 | 1 | Admin > WhatsApp > "Enable notifications" > Allow | Browser asks only after the click; `admin_push_devices` has one row; DevTools > Application > Service Workers shows `/firebase-messaging-sw.js` and `/sw.js` |
 | 2 | Put the tab in the background, send a WhatsApp text from a phone to the club number | Notification "<name>" / text within a few seconds |
+| 2b | Keep the admin panel open and visible on ANY page (no chat open), send a WhatsApp text from a phone | The notification still appears (the page shows it; Firebase never calls the worker while a tab is visible) |
 | 3 | Tap a template button (e.g. Attend) from a test event | No notification; the row is still saved and auto-answered |
 | 4 | Click the notification | The admin tab is focused (or opened) on Response Logs with that Instant Reply open, newest message visible |
-| 5 | Keep that Instant Reply open and focused, send another text from the same phone | Chat shows the new message without closing |
+| 5 | Keep that Instant Reply open and focused, send another text from the same phone | Chat shows the new message without closing, and no popup (you are already looking at it). With the window not focused (another app in front) the popup does appear |
 | 6 | Same, but from a different phone | Open chat unchanged |
 | 7 | Send an image with no caption | Notification body "Photo" |
 | 8 | Disable notifications, or log out | Row removed; no more pushes |
@@ -57,6 +58,7 @@ Firebase console > Messaging > New campaign > Notifications > **Send test messag
 | Button "Enable notifications", the prompt is closed, snackbar "The permission prompt was closed without an answer..." | The prompt was dismissed (permission is still "ask") | Click the button again and choose Allow |
 | Snackbar "Could not turn notifications on (messaging/...)" | Firebase refused: the text in brackets is Firebase's error code (for example a wrong VAPID key or a blocked service worker) | Check the Firebase values in the build; look at DevTools > Console for the full error |
 | Snackbar "Could not save this device on the server." | `POST /api/push/devices` failed (not signed in as a full admin, server down, old server code) | Sign in again; check the server log |
+| The server log says `push: sent=1 failed=0` but nothing pops up | Firebase delivered it, so the browser or the operating system is hiding it: macOS System Settings > Notifications > the browser (allow, style Banners or Alerts), Focus / Do Not Disturb on, or Chrome's own site setting. Before the foreground fix, a visible admin tab also received no popup at all | Allow notifications for the browser in the OS and turn Focus off, then send again. Test once with the tab in the background and once with it visible |
 
 **Reading the diagnostics line.** Every time the WhatsApp page opens, the browser console prints one line,
 `[push] diagnostics`, with what this browser offers (`configured`, `secureContext`, `serviceWorker`,

@@ -29,7 +29,7 @@ flowchart LR
 - **One notification per contact**: a newer message from the same contact replaces the earlier one (and alerts again).
 - **Title and text**: the contact's name from `contact_book`, matched on the sender's `From` number (as the auto-response does); if there is no match, the WhatsApp profile name; only if that is empty too, `+<number>`. The message text is cut
   to 120 characters, or "Photo", "Voice message", "Document", "Contact", "Location" for media without text.
-- **Open chat**: when an Instant Reply is open for that number in a focused tab, it adds the new message by itself.
+- **Panel open**: while a tab of the site is visible, Firebase gives the push to the page instead of the service worker, so the page shows the notification itself (the worker only runs when no tab is visible). If the Instant Reply for that number is open in the focused window, the new message is added to the chat by itself and no popup is shown, as you are already looking at it.
 - Push never affects the webhook: the answer to Twilio is sent first, and any push error is only logged.
 
 ## 2. Turning it on or off (per browser)
@@ -88,6 +88,7 @@ Every registered browser receives every notification (the password login has no 
 | Button "Enable notifications", the prompt is closed, snackbar "The permission prompt was closed without an answer..." | The prompt was dismissed (permission is still "ask") | Click the button again and choose Allow |
 | Snackbar "Could not turn notifications on (messaging/...)" | Firebase refused: the text in brackets is Firebase's error code (for example a wrong VAPID key or a blocked service worker) | Check the Firebase values in the build; look at DevTools > Console for the full error |
 | Snackbar "Could not save this device on the server." | `POST /api/push/devices` failed (not signed in as a full admin, server down, old server code) | Sign in again; check the server log |
+| The server log says `push: sent=1 failed=0` but nothing pops up | Firebase delivered it, so the browser or the operating system is hiding it: macOS System Settings > Notifications > the browser (allow, style Banners or Alerts), Focus / Do Not Disturb on, or Chrome's own site setting. Before the foreground fix, a visible admin tab also received no popup at all | Allow notifications for the browser in the OS and turn Focus off, then send again. Test once with the tab in the background and once with it visible |
 
 **Reading the diagnostics line.** Every time the WhatsApp page opens, the browser console prints one line,
 `[push] diagnostics`, with what this browser offers (`configured`, `secureContext`, `serviceWorker`,

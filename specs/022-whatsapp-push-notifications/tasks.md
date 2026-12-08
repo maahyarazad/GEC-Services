@@ -139,6 +139,27 @@ Backend at the repo root (`routes/`, `services/`, `sql_versions/`, `tests/`); fr
 
 ---
 
+## Phase 9: Fix - no popup while an admin tab is visible; sidebar width (US1, US2)
+
+**Report (2026-12-08)**: the production log shows `push: sent=1 failed=0 removed=0` after a WhatsApp reply, the device is registered and notifications are enabled, but the browser shows no popup. Separately, the line "On for this browser. Button replies ... do not notify." widens the action sidebar.
+
+**Cause of the missing popup** (read in `@firebase/messaging` `onPush`): while ANY tab of the site is visible, the SDK sends the push to the page's `onMessage` and never calls the worker's `onBackgroundMessage`, the only place that showed a notification. The page-side listener only dispatched an event for an open Instant Reply, and it was only started when an Instant Reply mounted, so with the panel open and no chat open the push was received and dropped.
+**Cause of the width**: the action sidebar (`#action-tab`) is `flexShrink: 0` with an auto width, so it is as wide as its widest child and the long caption widened it (377 px against 117 px for the buttons alone, measured in headless Chrome).
+
+**Independent test**: with the admin panel visible on any page, send a WhatsApp text: a notification appears. With that chat open and the window focused: no popup, the chat updates. With the tab hidden: a popup (worker). The sidebar keeps the width of its buttons in every Notifications state.
+
+- [X] T046 [P] [US1] Create `tests/push/pushDisplay.test.js` (`node:test`; ES module loaded with `import()`): a full message gives title, body, `tag`, `renotify: true`, `data.url`, a `.png` icon; `undefined` / `null` / `{}` give "New WhatsApp message", empty body, `/admin`, and no `tag` / `renotify` keys; `renotify` only together with a `tag`; options are plain cloneable values. Run it and see it fail first
+- [X] T047 [US1] Create `public/src/services/pushDisplay.js` (pure ES module) exporting `buildNotification(data)` with the exact rules of the worker; comment in `public/public/firebase-messaging-sw.js` that the two must stay identical
+- [X] T048 [US1] In `public/src/services/push.js`: `onMessage` dispatches `gec:whatsapp-inbound` as a **cancelable** event; if it was not prevented, show the notification through the push registration (`getRegistrations()` entry whose scope path is `/firebase-cloud-messaging-push-scope`, not the PWA's `/sw.js`) with `buildNotification`; show nothing when the stored FID is gone or the permission is not `granted`; never throw
+- [X] T049 [US1] Start the foreground listener at app start (`public/src/main.jsx`, next to `listenForPushOpen()`) and right after `enableNotifications()` succeeds (at app start push was still off)
+- [X] T050 [US4] In `QuickReply.jsx`, the `gec:whatsapp-inbound` handler calls `event.preventDefault()` for its own number when `document.hasFocus()` (no popup for a chat that is in front); without focus the popup still shows
+- [X] T051 [US2] In `PushToggle.jsx` give every caption `width: 0; minWidth: 100%` so text wraps inside the width of the buttons. Verified in headless Chrome on the sidebar's flex structure: 377 px without, 117 px with (the width of the buttons alone), caption wrapped to 4 lines inside the box
+- [X] T052 [P] Docs: `research.md` (foreground), `contracts/push-message.md` (listener, cancelable event), `quickstart.md` (scenarios 2b and 5, troubleshooting row "sent=1 but nothing pops up"), `documents/WHATSAPP_PUSH_NOTIFICATIONS.md` (same)
+- [X] T053 Verify: `npm run test:push` 50/50; client build succeeds; lint unchanged against HEAD (no findings in the new or changed push files; `QuickReply.jsx` and `main.jsx` have the same findings as HEAD); the throwaway vm harness runs the real `push.js` through 27 scenarios including the foreground popup (FCM registration, not the PWA worker), prevented event, other message types, FID cleared, permission revoked, no registration, `showNotification` throwing, listener started by enabling, idempotent start
+- [ ] T054 [US1] Redeploy the client and check by hand in Chrome: (a) panel visible on a page without a chat, send a text from a phone: popup; (b) that Instant Reply open and the window focused: no popup, chat updates; (c) another app in front: popup; (d) tab hidden or closed: popup from the worker; (e) clicking each popup opens the conversation. If still nothing shows although the server logs `sent=1`, check macOS System Settings > Notifications > Chrome and Focus. **OPEN: needs a browser**
+
+---
+
 ## Dependencies and order
 - Phase 1 first. T004 → T005 (table must exist locally). T006 needs the user's input.
 - Phase 2 blocks all stories. T007 before T008/T011/T015; T009 needs T006 values (it can be written with placeholders and filled in later).

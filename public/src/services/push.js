@@ -7,6 +7,8 @@
 // The device is "on" when a Firebase Installation ID (FID) is stored in localStorage AND the server
 // confirmed it (POST /api/push/devices). The FID is only stored after the server said OK.
 
+import { buildNotification } from "./pushDisplay";
+
 const SERVER = import.meta.env.VITE_SERVERURL;
 const VAPID_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY;
 const FID_KEY = "gec-push-fid";
@@ -320,6 +322,7 @@ export async function enableNotifications() {
         await register(messaging, { vapidKey: VAPID_KEY, serviceWorkerRegistration });
         const ok = await confirmed;
         pendingRegistration = null;
+        if (ok) startForegroundListener(); // the app-start call (main.jsx) found push still off
         return ok ? { ok: true } : { ok: false, reason: "server" };
     } catch (err) {
         pendingRegistration = null;
@@ -377,11 +380,37 @@ export function listenForPushOpen() {
     navigator.serviceWorker.startMessages?.();
 }
 
+// The registration that owns the push subscription (scope WORKER_SCOPE), not the PWA's /sw.js.
+async function pushRegistration() {
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    return registrations.find((registration) => {
+        try {
+            return new URL(registration.scope).pathname === WORKER_SCOPE;
+        } catch {
+            return false;
+        }
+    });
+}
+
+// Show the push as a notification from the page. The click is handled by the same worker
+// (firebase-messaging-sw.js) that owns the registration, exactly like a background notification.
+async function showForegroundNotification(data) {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const registration = await pushRegistration();
+    if (!registration) return;
+    const { title, options } = buildNotification(data);
+    await registration.showNotification(title, options);
+}
+
 let foregroundListener = null;
 /**
- * While an admin tab is focused, Firebase hands pushes to the page instead of the service worker.
- * Re-publish a WhatsApp one as the window event "gec:whatsapp-inbound" ({ waId, msgId }) so an open
- * Instant Reply can reload itself. Idempotent; does nothing unless this browser has push turned on.
+ * While any tab of the site is visible, Firebase hands pushes to the page instead of the service
+ * worker, so the page must do two things with a WhatsApp one:
+ *  1. publish the window event "gec:whatsapp-inbound" ({ waId, msgId }); an open Instant Reply for
+ *     that number reloads itself and calls event.preventDefault() when the reader is looking at it
+ *     (the event is cancelable), which means no popup is needed;
+ *  2. otherwise show the notification itself, as the worker would have.
+ * Started once at app start (main.jsx). Idempotent; does nothing unless this browser has push turned on.
  */
 export function startForegroundListener() {
     if (!isConfigured() || !storedFid() || !("Notification" in window) || Notification.permission !== "granted") {
@@ -393,12 +422,24 @@ export function startForegroundListener() {
                 import("firebase/messaging"),
                 getMessagingInstance(),
             ]);
-            onMessage(messaging, (payload) => {
+            onMessage(messaging, async (payload) => {
                 const data = payload?.data;
                 if (data?.type !== "whatsapp_inbound") return;
-                window.dispatchEvent(
-                    new CustomEvent("gec:whatsapp-inbound", { detail: { waId: data.waId, msgId: data.msgId } })
-                );
+                if (!storedFid()) return; // notifications were turned off or the admin logged out in this tab
+
+                const handled = !window.dispatchEvent(
+                    new CustomEvent("gec:whatsapp-inbound", {
+                        detail: { waId: data.waId, msgId: data.msgId },
+                        cancelable: true,
+                    })
+                ); // true: the chat that is open and focused already shows it
+                if (handled) return;
+
+                try {
+                    await showForegroundNotification(data);
+                } catch (err) {
+                    console.error("Push: could not show the notification", err);
+                }
             });
         })().catch((err) => {
             foregroundListener = null;

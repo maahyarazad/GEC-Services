@@ -11,6 +11,11 @@ import {
 } from "../../../services/push";
 import { reasonText } from "../../../services/pushReasons";
 
+// The action sidebar is as wide as its widest child (it does not shrink), so a long sentence would
+// widen it. width: 0 + minWidth: 100% keeps the text out of that calculation: it wraps inside the width
+// the buttons already give the sidebar.
+const captionSx = { fontSize: 12, color: "text.secondary", width: 0, minWidth: "100%" };
+
 // Snackbar text for a failed enableNotifications(): { ok: false, reason, detail? }.
 function failureText(result) {
     if (result.reason === "server") return "Could not save this device on the server. Please try again.";
@@ -77,12 +82,12 @@ export default function PushToggle() {
     };
 
     if (status === null) {
-        return <Typography sx={{ fontSize: 12, color: "text.secondary" }}>Checking notification support...</Typography>;
+        return <Typography sx={captionSx}>Checking notification support...</Typography>;
     }
 
     // Cannot be turned on in this browser: say why, in words, instead of showing nothing.
     if (status.state !== "on" && status.state !== "off") {
-        return <Typography sx={{ fontSize: 12, color: "text.secondary" }}>{reasonText(status.reason)}</Typography>;
+        return <Typography sx={captionSx}>{reasonText(status.reason)}</Typography>;
     }
 
     const isOn = status.state === "on";
@@ -108,7 +113,7 @@ export default function PushToggle() {
                 {isOn ? "Disable notifications" : "Enable notifications"}
             </Button>
             {isOn && (
-                <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+                <Typography sx={captionSx}>
                     On for this browser. Button replies (Attend, Not attend, ...) do not notify.
                 </Typography>
             )}

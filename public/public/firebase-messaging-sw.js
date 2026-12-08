@@ -30,6 +30,9 @@ if (config.apiKey && config.projectId && config.messagingSenderId && config.appI
 
   // Data-only messages are never shown by the browser itself, so every message of ours must end
   // in showNotification. A message that is not ours is ignored.
+  // This runs only while NO tab of the site is visible. While one is, Firebase hands the push to the
+  // page instead, and src/services/push.js shows the same notification (built by src/services/
+  // pushDisplay.js: keep the two identical).
   messaging.onBackgroundMessage((payload) => {
     const data = (payload && payload.data) || {};
     if (data.type !== "whatsapp_inbound") return;

@@ -137,6 +137,9 @@ const QuickReply = ({ CloseModal, incoming_message, highlight_id = null }) => {
     useEffect(() => {
         const onInbound = async (event) => {
             if (String(event.detail?.waId) !== String(incoming_message.WaId)) return;
+            // Reading this very chat right now: it is about to appear here, so no popup is needed.
+            // Without focus (another window or app in front) the popup still shows.
+            if (document.hasFocus()) event.preventDefault();
             try {
                 const page = await requestHistoryPage(null);
                 setHistory((current) => mergeMessages(current, page.result || []));
