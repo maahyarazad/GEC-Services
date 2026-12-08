@@ -1486,6 +1486,11 @@ const WhatsappBroadcast = () => {
                         },
                     }}
                 >
+                    {/* Notifications: first, so it is visible without scrolling the sidebar */}
+                    <Typography  sx={{fontSize: 12, fontWeight: 600}}>Notifications</Typography>
+                    <PushToggle />
+                    <Divider component="div"/>
+
                     {/* Send Message */}
                     <Button
                         variant="contained"
@@ -1526,10 +1531,6 @@ const WhatsappBroadcast = () => {
                     <Button variant="outlined" color="primary" sx={{ textTransform: 'none', justifyContent: 'flex-start' }} onClick={() => handleSetOpenPanel('event-logs')} title="Attendance logs for all previous events">
                         <BsClockHistory size={17} style={{ marginRight: 4 }} /> Event Logs
                     </Button>
-
-                    <Divider component="div"/>
-                    <Typography  sx={{fontSize: 12, fontWeight: 600}}>Notifications</Typography>
-                    <PushToggle />
 
                     <Divider component="div"/>
                     <Typography  sx={{fontSize: 12, fontWeight: 600}}>Twilio Actions</Typography>

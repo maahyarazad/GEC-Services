@@ -141,38 +141,167 @@ export function ensureRegistrationListener() {
     return registrationListener;
 }
 
-/**
- * "unconfigured" | "unsupported" | "needs-home-screen" | "denied" | "on" | "off"
- */
-export async function getPushState() {
-    if (!isConfigured()) return "unconfigured";
-    if (isIos() && !isStandalone()) return "needs-home-screen";
-    if (!("Notification" in window) || !("serviceWorker" in navigator)) return "unsupported";
+// Longest the support check may take. It covers loading the Firebase chunk on a slow mobile network;
+// what it really guards against is IndexedDB, which can hang forever in private windows and some
+// embedded browsers (the control then says why instead of staying empty).
+const STATUS_TIMEOUT_MS = 8000;
+const IDB_PROBE_TIMEOUT_MS = 3000;
+const DIAGNOSTICS_SDK_TIMEOUT_MS = 4000;
+
+// Resolves to `onTimeout` when `promise` has not settled after `ms`.
+function withTimeout(promise, ms, onTimeout) {
+    let timer;
+    const timeout = new Promise((resolve) => {
+        timer = setTimeout(() => resolve(onTimeout), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+// The first browser feature that web push needs and this browser lacks, or null. Order matters: on an
+// insecure (http) page the other APIs are missing too, and https is the thing to fix.
+function missingFeature() {
+    if (!window.isSecureContext) return "insecure-context";
+    if (!("serviceWorker" in navigator)) return "no-service-worker";
+    if (!("PushManager" in window)) return "no-push-manager";
+    if (!("Notification" in window)) return "no-notification";
+    return null;
+}
+
+// Everything that can be decided without loading Firebase. Returns { state, reason } when push
+// cannot be turned on, or null when the SDK has to be asked next.
+function cannotEnable() {
+    if (!isConfigured()) return { state: "unconfigured", reason: "not-configured" };
+    if (isIos() && !isStandalone()) return { state: "needs-home-screen", reason: "ios-needs-home-screen" };
+    const missing = missingFeature();
+    if (missing) return { state: "unsupported", reason: missing };
+    if (Notification.permission === "denied") return { state: "denied", reason: "permission-denied" };
+    return null;
+}
+
+// Can the browser open an IndexedDB database? (Firebase keeps the Installation ID there.)
+function canOpenIndexedDb() {
+    return new Promise((resolve) => {
+        let timer;
+        const finish = (ok) => {
+            clearTimeout(timer);
+            resolve(ok);
+        };
+        try {
+            const request = indexedDB.open("gec-push-probe");
+            timer = setTimeout(() => finish(false), IDB_PROBE_TIMEOUT_MS);
+            request.onsuccess = () => {
+                try {
+                    request.result.close();
+                    indexedDB.deleteDatabase("gec-push-probe");
+                } catch {
+                    /* the probe database is empty, leaving it behind is harmless */
+                }
+                finish(true);
+            };
+            request.onerror = () => finish(false);
+            request.onblocked = () => finish(false);
+        } catch {
+            finish(false);
+        }
+    });
+}
+
+// "supported" | "unsupported" | "load-failed" (the Firebase chunk could not be fetched).
+async function sdkSupport() {
+    let isSupported;
     try {
-        const { isSupported } = await import("firebase/messaging");
-        if (!(await isSupported())) return "unsupported";
+        ({ isSupported } = await import("firebase/messaging"));
+    } catch (err) {
+        console.error("Push: could not load the Firebase messaging code", err);
+        return "load-failed";
+    }
+    try {
+        return (await isSupported()) ? "supported" : "unsupported";
     } catch {
         return "unsupported";
     }
-    if (Notification.permission === "denied") return "denied";
-    if (Notification.permission === "granted" && storedFid()) return "on";
-    return "off";
+}
+
+async function checkStatus() {
+    const blocked = cannotEnable();
+    if (blocked) return blocked;
+
+    const sdk = await sdkSupport();
+    if (sdk === "load-failed") return { state: "unsupported", reason: "sdk-load-failed" };
+    if (sdk === "unsupported") {
+        if (navigator.cookieEnabled === false) return { state: "unsupported", reason: "cookies-disabled" };
+        if (!(await canOpenIndexedDb())) return { state: "unsupported", reason: "indexeddb-blocked" };
+        return { state: "unsupported", reason: "sdk-unsupported" };
+    }
+    if (Notification.permission === "granted" && storedFid()) return { state: "on", reason: null };
+    return { state: "off", reason: null };
 }
 
 /**
- * Turn notifications on for this browser. Call it from a click: the permission prompt must follow a
- * user action. Resolves to { ok: true } or { ok: false, reason: "unsupported" | "denied" | "server" | "error" }.
+ * Where this browser stands, with the reason when push cannot be turned on:
+ * { state: "unconfigured" | "unsupported" | "needs-home-screen" | "denied" | "on" | "off", reason }
+ * `reason` is null for "on" / "off", otherwise a code of PUSH_REASONS (pushReasons.js).
+ * Never throws and never takes longer than STATUS_TIMEOUT_MS.
+ */
+export async function getPushStatus() {
+    try {
+        return await withTimeout(checkStatus(), STATUS_TIMEOUT_MS, { state: "unsupported", reason: "timeout" });
+    } catch (err) {
+        console.error("Push: the support check failed", err);
+        return { state: "unsupported", reason: "sdk-unsupported" };
+    }
+}
+
+/** Just the state of getPushStatus(). */
+export async function getPushState() {
+    return (await getPushStatus()).state;
+}
+
+/**
+ * What this browser offers, for the console line "[push] diagnostics" (the first thing to read when
+ * someone cannot enable notifications). Booleans and short strings only: never the Installation ID,
+ * the VAPID key or any Firebase setting.
+ */
+export async function getPushDiagnostics() {
+    const hasNotification = "Notification" in window;
+    const sdk = await withTimeout(sdkSupport(), DIAGNOSTICS_SDK_TIMEOUT_MS, "timeout");
+    return {
+        configured: isConfigured(),
+        secureContext: Boolean(window.isSecureContext),
+        serviceWorker: "serviceWorker" in navigator,
+        pushManager: "PushManager" in window,
+        notification: hasNotification,
+        permission: hasNotification ? Notification.permission : "unavailable",
+        indexedDb: "indexedDB" in window,
+        cookies: navigator.cookieEnabled !== false,
+        standalone: isStandalone(),
+        ios: isIos(),
+        sdkSupported: sdk === "supported" ? true : sdk === "unsupported" ? false : sdk, // or "load-failed" | "timeout"
+        fidStored: Boolean(storedFid()),
+        userAgent: navigator.userAgent,
+    };
+}
+
+/**
+ * Turn notifications on for this browser. Call it straight from a click: Safari and Firefox only show
+ * the permission prompt when it is requested from the user's action itself, so nothing is awaited
+ * before Notification.requestPermission().
+ * Resolves to { ok: true } or { ok: false, reason, detail? }: `reason` is a code of PUSH_REASONS, or
+ * "server" (the device could not be saved) or "error" (Firebase failed; `detail` is its error code).
  */
 export async function enableNotifications() {
-    const state = await getPushState();
-    if (state === "unconfigured" || state === "unsupported" || state === "needs-home-screen") {
-        return { ok: false, reason: "unsupported" };
-    }
-    if (state === "denied") return { ok: false, reason: "denied" };
+    const blocked = cannotEnable();
+    if (blocked) return { ok: false, reason: blocked.reason };
 
     try {
-        const permission = await Notification.requestPermission();
-        if (permission !== "granted") return { ok: false, reason: "denied" };
+        if (Notification.permission !== "granted") {
+            const permission = await Notification.requestPermission(); // first await, on purpose
+            if (permission === "denied") return { ok: false, reason: "permission-denied" };
+            if (permission !== "granted") return { ok: false, reason: "permission-dismissed" };
+        }
+
+        const status = await getPushStatus(); // SDK and storage support
+        if (status.state === "unsupported") return { ok: false, reason: status.reason };
 
         const [{ register, onRegistered }, messaging, serviceWorkerRegistration] = await Promise.all([
             import("firebase/messaging"),
@@ -195,7 +324,7 @@ export async function enableNotifications() {
     } catch (err) {
         pendingRegistration = null;
         console.error("Push: could not enable notifications", err);
-        return { ok: false, reason: "error" };
+        return { ok: false, reason: "error", detail: String(err?.code || err?.message || "").slice(0, 120) };
     }
 }
 

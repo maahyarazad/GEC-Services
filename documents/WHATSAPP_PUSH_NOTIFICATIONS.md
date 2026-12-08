@@ -39,7 +39,7 @@ after that click. "Disable notifications", or logging out, removes the browser f
 Every registered browser receives every notification (the password login has no user identity to route by).
 
 - iPhone/iPad: add the app to the Home Screen first and open it from there.
-- If the browser shows "Blocked", allow notifications for the site in the browser settings.
+- If the control cannot be used, it says why in words (see "Troubleshooting" in section 4). Private/incognito windows are not supported.
 
 ## 3. Setup (once per environment)
 
@@ -48,8 +48,9 @@ Every registered browser receives every notification (the password login has no 
 2. **Client env** (`public/.env`, public identifiers, not secrets):
    `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`,
    `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`, `VITE_FIREBASE_VAPID_KEY`.
-   Rebuild the client (`cd public && npm run build`). Without these values the Notifications control says
-   "not set up yet". The service worker needs no copy of them: the page passes them in the worker's URL.
+   For local development copy `public/.env.example` to `public/.env` and fill it in. Rebuild the client
+   (`cd public && npm run build`). Without these values the Notifications control says
+   "Notifications are not set up on this site yet". The service worker needs no copy of them: the page passes them in the worker's URL.
 3. **Server key**: *Project settings > Service accounts > Generate new private key*. Put the JSON file on the
    server by hand (the repo root, or any path given in `FIREBASE_SERVICE_ACCOUNT_PATH`).
    **It is a secret: never commit it, never put it in `public/`.** `.gitignore` already covers
@@ -70,6 +71,30 @@ Every registered browser receives every notification (the password login has no 
 - **Rotating the key**: generate a new key in Firebase, replace the file, restart the server, delete the old key
   in the console.
 - **Tests**: `npm run test:push` (needs no Firebase access).
+
+### Troubleshooting: I cannot enable notifications
+
+| What the Notifications block says | Cause | What to do |
+|---|---|---|
+| "Checking notification support..." | The support check is still running; it can take a few seconds on a slow network, and browser storage (IndexedDB) can hang in private windows and some in-app browsers | Wait: after 8 seconds it turns into the "took too long" sentence by itself. Then use a normal Chrome, Edge or Firefox window |
+| "Notifications are not set up on this site yet (Firebase settings missing in this build)." | The build has no `VITE_FIREBASE_*` values (local `npm run dev` without them, or a deploy without the secrets) | Local: copy `public/.env.example` to `public/.env` and fill it in, then restart. Production: add the six secrets and redeploy the client |
+| "Notifications need a secure (https) page." | The page is opened over `http://` (not `localhost`) | Use the `https://` address |
+| "This browser does not support web notifications. Use Chrome, Edge or Firefox, and not a private window." | No service worker, Push API, Notification API, or the Firebase check says unsupported | Use a current Chrome, Edge or Firefox in a normal window |
+| "Notifications need browser storage. Leave private/incognito mode or allow cookies for this site." | IndexedDB cannot be opened or cookies are off | Leave the private window; allow cookies/site data for the site |
+| "The notification code could not be loaded. Reload the page (Ctrl/Cmd+Shift+R) and try again." | The Firebase chunk could not be downloaded (network, ad blocker, an old cached page) | Hard-reload; if it repeats, check the Network tab for a failed `index.esm-*.js` |
+| "Checking notification support took too long. Reload the page; private windows are not supported." | The support check did not finish in 8 seconds | Reload; use a normal window |
+| "On iPhone/iPad, add this app to the Home Screen first and open it from there." | iOS only allows web push for a Home Screen app | Share > Add to Home Screen, then open it from the icon |
+| "Blocked in this browser: click the lock icon next to the address, open Site settings, set Notifications to Allow, then reload." | The permission is `denied`; the page cannot ask again | Lock icon > Site settings > Notifications > Allow, then reload |
+| Button "Enable notifications", the prompt is closed, snackbar "The permission prompt was closed without an answer..." | The prompt was dismissed (permission is still "ask") | Click the button again and choose Allow |
+| Snackbar "Could not turn notifications on (messaging/...)" | Firebase refused: the text in brackets is Firebase's error code (for example a wrong VAPID key or a blocked service worker) | Check the Firebase values in the build; look at DevTools > Console for the full error |
+| Snackbar "Could not save this device on the server." | `POST /api/push/devices` failed (not signed in as a full admin, server down, old server code) | Sign in again; check the server log |
+
+**Reading the diagnostics line.** Every time the WhatsApp page opens, the browser console prints one line,
+`[push] diagnostics`, with what this browser offers (`configured`, `secureContext`, `serviceWorker`,
+`pushManager`, `notification`, `permission`, `indexedDb`, `cookies`, `standalone`, `ios`, `sdkSupported`,
+`fidStored`, `userAgent`) and the final `status` (`state` and `reason`). Open it with DevTools
+(F12 or Cmd+Option+I) > Console, filter on `[push]`. It never contains the Installation ID, the VAPID key or any
+Firebase setting, so it is safe to copy into a message.
 
 ## 5. Known limits
 

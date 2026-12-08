@@ -6,40 +6,44 @@ import {
     enableNotifications,
     disableNotifications,
     ensureRegistrationListener,
-    getPushState,
+    getPushDiagnostics,
+    getPushStatus,
 } from "../../../services/push";
+import { reasonText } from "../../../services/pushReasons";
 
-// Why a state cannot be turned on, shown instead of the button.
-const STATE_TEXT = {
-    unconfigured: "Notifications are not set up yet (Firebase settings missing).",
-    unsupported: "Not supported on this browser.",
-    "needs-home-screen": "On iPhone/iPad, add this app to the Home Screen first and open it from there.",
-    denied: "Blocked in the browser settings. Allow notifications for this site to turn them on.",
-};
-
-const FAILURE_TEXT = {
-    denied: "Notifications were not allowed in the browser.",
-    server: "Could not save this device on the server. Please try again.",
-    unsupported: "Notifications are not available on this browser.",
-    error: "Could not turn notifications on. Please try again.",
-};
+// Snackbar text for a failed enableNotifications(): { ok: false, reason, detail? }.
+function failureText(result) {
+    if (result.reason === "server") return "Could not save this device on the server. Please try again.";
+    if (result.reason === "error") {
+        return result.detail
+            ? `Could not turn notifications on (${result.detail}).`
+            : "Could not turn notifications on. Please try again.";
+    }
+    return reasonText(result.reason);
+}
 
 // Per-browser switch for the push notification sent when a contact writes a WhatsApp message.
 export default function PushToggle() {
     const { showSnackbar } = useSnackbar();
-    const [state, setState] = useState(null); // null while the state is being worked out
+    const [status, setStatus] = useState(null); // { state, reason }; null while it is being worked out
     const [busy, setBusy] = useState(false);
 
-    const refresh = useCallback(async () => setState(await getPushState()), []);
+    const refresh = useCallback(async () => setStatus(await getPushStatus()), []);
 
     useEffect(() => {
         let cancelled = false;
         (async () => {
-            const current = await getPushState();
+            const current = await getPushStatus();
             if (cancelled) return;
-            setState(current);
+            setStatus(current);
             // Already on: keep a changed Installation ID reaching the server.
-            if (current === "on") ensureRegistrationListener();
+            if (current.state === "on") ensureRegistrationListener();
+            // What this browser offers, readable in DevTools > Console when notifications cannot be enabled.
+            try {
+                console.info("[push] diagnostics", { ...(await getPushDiagnostics()), status: current });
+            } catch (err) {
+                console.error("[push] diagnostics failed", err);
+            }
         })();
         return () => {
             cancelled = true;
@@ -53,7 +57,7 @@ export default function PushToggle() {
             if (result.ok) {
                 showSnackbar("Notifications are on for this browser", "success");
             } else {
-                showSnackbar(FAILURE_TEXT[result.reason] || FAILURE_TEXT.error, "warning");
+                showSnackbar(failureText(result), "warning");
             }
         } finally {
             await refresh();
@@ -72,15 +76,16 @@ export default function PushToggle() {
         }
     };
 
-    if (state === null) return null;
-
-    if (STATE_TEXT[state]) {
-        return (
-            <Typography sx={{ fontSize: 12, color: "text.secondary" }}>{STATE_TEXT[state]}</Typography>
-        );
+    if (status === null) {
+        return <Typography sx={{ fontSize: 12, color: "text.secondary" }}>Checking notification support...</Typography>;
     }
 
-    const isOn = state === "on";
+    // Cannot be turned on in this browser: say why, in words, instead of showing nothing.
+    if (status.state !== "on" && status.state !== "off") {
+        return <Typography sx={{ fontSize: 12, color: "text.secondary" }}>{reasonText(status.reason)}</Typography>;
+    }
+
+    const isOn = status.state === "on";
     return (
         <>
             <Button
