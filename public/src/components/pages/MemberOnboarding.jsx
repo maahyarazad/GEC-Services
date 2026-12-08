@@ -202,6 +202,10 @@ export default function MemberOnboarding({
                                                                 >
                                                                     Your account has been verified! Please check your email for a
                                                                     personalised Membership Pass.
+                                                                    <br />
+                                                                    <strong style={{ color: GEC.goldDark }}>
+                                                                        You need to register your username in the Mobile Application before signing in. Please go to Create an Account (Corporate and Family Cardholders Only).
+                                                                    </strong>
                                                                 </Typography>
                                                             </Box>
 
