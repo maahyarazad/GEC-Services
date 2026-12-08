@@ -506,3 +506,14 @@ CREATE TABLE IF NOT EXISTS email_log (
 CREATE INDEX IF NOT EXISTS idx_email_log_category  ON email_log (category);
 CREATE INDEX IF NOT EXISTS idx_email_log_created   ON email_log (created_at);
 CREATE INDEX IF NOT EXISTS idx_email_log_recipient ON email_log (recipient);
+
+-- Admin browsers that turned on web push for inbound WhatsApp messages (feature 022).
+CREATE TABLE IF NOT EXISTS admin_push_devices (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  fid          TEXT NOT NULL UNIQUE,                 -- Firebase Installation ID of this browser
+  admin_email  TEXT,                                 -- SSO sessions only; NULL for password login
+  user_agent   TEXT,                                 -- for the admin to recognise the device
+  created_at   DATETIME DEFAULT (datetime('now')),
+  last_seen_at DATETIME DEFAULT (datetime('now')),   -- refreshed on every register call
+  last_error   TEXT                                  -- last non-fatal send error, NULL when fine
+);

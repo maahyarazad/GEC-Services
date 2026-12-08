@@ -4,11 +4,15 @@ import './index.css'
 import App from './App.jsx'
 import ReactModal from 'react-modal';
 import { AppStateProvider } from './AppState.jsx';
+import { listenForPushOpen } from './services/push';
 
 
 
 
 ReactModal.setAppElement('#root');
+
+// A click on a WhatsApp push notification asks an open admin tab to load the notification's link.
+listenForPushOpen();
 
 // Register the service worker — required for the app to be installable as a PWA
 // (the browser only fires `beforeinstallprompt` once an SW with a fetch handler

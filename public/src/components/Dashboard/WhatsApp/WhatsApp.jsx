@@ -47,6 +47,7 @@ import EventLogsPanel from "./EventLogsPanel";
 import RevealTwilioCredentials from "./RevealTwilioCredentials";
 import ResponseLogsMobileList from "./ResponseLogsMobileList";
 import NotepadModal from "./NotepadModal";
+import PushToggle from "./PushToggle";
 import { BsPeopleFill, BsClockHistory, BsDashCircle } from "react-icons/bs";
 const WhatsappBroadcast = () => {
 
@@ -65,6 +66,8 @@ const WhatsappBroadcast = () => {
     const [loading, setLoading] = useState(true);
     const [viewJsonModal, setViewJsonModal] = useState(false);
     const [JSON_Value_Response_Log, setJSON_Value_Response_Log] = useState(null);
+    // History id ("r:<id>") of the message a push notification pointed at; QuickReply highlights it.
+    const [deepLinkMsgId, setDeepLinkMsgId] = useState(null);
     const [viewCreateNewContact, setViewCreateNewContact] = useState(false);
 
     const dispatch = useAppDispatch();
@@ -1051,6 +1054,26 @@ const WhatsappBroadcast = () => {
         };
 
         setOpenPanel(panelMap[modalView] ?? null);
+
+        // Deep link from a push notification (spec 022): ?reply=<WaId>&msg=r:<twilio_responses.id>
+        // opens the Instant Reply for that number. Then the two params are dropped from the URL, so a
+        // reload does not open it again.
+        const params = new URLSearchParams(location.search);
+        const reply = params.get("reply");
+        if (reply && /^\d{6,20}$/.test(reply)) {
+            const msg = params.get("msg");
+            setDeepLinkMsgId(msg && /^r:\d+$/.test(msg) ? msg : null);
+            setOpenPanel("response-logs");
+            // The contact's name is not looked up here: the title shows the number.
+            onViewJson({ WaId: reply }, "instant_reply", `+${reply}`);
+
+            params.delete("reply");
+            params.delete("msg");
+            navigate({
+                pathname: location.pathname,
+                search: `?${params.toString()}`,
+            }, { replace: true });
+        }
     }, []);
 
     const handleSetOpenPanel = (panel) => {
@@ -1110,9 +1133,11 @@ const WhatsappBroadcast = () => {
                     <QuickReply
                         contact_name={JSON_Value_Response_Log?.full_name}
                         incoming_message={JSON_Value_Response_Log?.value}
+                        highlight_id={deepLinkMsgId}
                         CloseModal={() => {
                             setViewJsonModal(false);
                             setJSON_Value_Response_Log(null);
+                            setDeepLinkMsgId(null);
                         }}
                     />
                 );
@@ -1422,6 +1447,7 @@ const WhatsappBroadcast = () => {
                 onRequestClose={() => {
                     setViewJsonModal(false);
                     setJSON_Value_Response_Log(null);
+                    setDeepLinkMsgId(null);
                 }}
                 title={modalTitle}
             >
@@ -1500,6 +1526,10 @@ const WhatsappBroadcast = () => {
                     <Button variant="outlined" color="primary" sx={{ textTransform: 'none', justifyContent: 'flex-start' }} onClick={() => handleSetOpenPanel('event-logs')} title="Attendance logs for all previous events">
                         <BsClockHistory size={17} style={{ marginRight: 4 }} /> Event Logs
                     </Button>
+
+                    <Divider component="div"/>
+                    <Typography  sx={{fontSize: 12, fontWeight: 600}}>Notifications</Typography>
+                    <PushToggle />
 
                     <Divider component="div"/>
                     <Typography  sx={{fontSize: 12, fontWeight: 600}}>Twilio Actions</Typography>

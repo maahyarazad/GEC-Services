@@ -13,7 +13,8 @@
     "wallet:google": "node scripts/wallet/generate-google-class.js",
     "test:wallet": "node --test tests/wallet/*.test.js",
     "test:members": "node --test tests/members/*.test.js",
-    "test:email": "node --test tests/email/*.test.js"
+    "test:email": "node --test tests/email/*.test.js",
+    "test:push": "node --test tests/push/*.test.js"
   },
   "keywords": [],
   "author": "",
@@ -36,6 +37,7 @@
     "express-rate-limit": "^8.1.0",
     "express-session": "^1.18.1",
     "file-type": "^22.0.1",
+    "firebase-admin": "^14.5.1",
     "google-auth-library": "^10.2.1",
     "imapflow": "^1.4.0",
     "istextorbinary": "^9.5.0",

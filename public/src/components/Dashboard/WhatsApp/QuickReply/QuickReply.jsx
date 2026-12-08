@@ -3,11 +3,23 @@ import { useSnackbar } from '../../../Providers/Snackbar';
 import { Button, CircularProgress } from '@mui/material';
 import ChatView from '../ChatView/ChatView';
 import './QuickReply.css';
+import './messageHighlight.css';
+import { startForegroundListener } from '../../../../services/push';
 
 // Must match HISTORY_PAGE_SIZE in services/whatsAppSender.js.
 const HISTORY_PAGE_SIZE = 20;
 
-const QuickReply = ({ CloseModal, incoming_message }) => {
+// Add the messages of `incoming` that are not in `current` yet (matched by id), oldest first.
+// Pages already loaded by scrolling up are kept.
+const mergeMessages = (current, incoming) => {
+    const known = new Set(current.map((message) => message.id));
+    const added = incoming.filter((message) => !known.has(message.id));
+    if (!added.length) return current;
+    return [...current, ...added].sort((a, b) => new Date(a.received_at) - new Date(b.received_at));
+};
+
+// highlight_id: history id ("r:<twilio_responses.id>") of the message a push notification pointed at.
+const QuickReply = ({ CloseModal, incoming_message, highlight_id = null }) => {
     const { showSnackbar } = useSnackbar();
     const [loading, setLoading] = useState(false);
     const [loadingHistory, setLoadingHistory] = useState(true);
@@ -114,6 +126,39 @@ const QuickReply = ({ CloseModal, incoming_message }) => {
     useEffect(() => {
         fetchHistory();
     }, [fetchHistory]);
+
+    // A push for this number arrives while the chat is open (focused tab): reload the newest page and
+    // add what is new. The "gec:whatsapp-inbound" event comes from services/push.js (Firebase onMessage).
+    // Cursor and hasMore describe the older pages and are left alone.
+    useEffect(() => {
+        startForegroundListener();
+    }, []);
+
+    useEffect(() => {
+        const onInbound = async (event) => {
+            if (String(event.detail?.waId) !== String(incoming_message.WaId)) return;
+            try {
+                const page = await requestHistoryPage(null);
+                setHistory((current) => mergeMessages(current, page.result || []));
+            } catch (error) {
+                console.error(error);
+            }
+        };
+        window.addEventListener('gec:whatsapp-inbound', onInbound);
+        return () => window.removeEventListener('gec:whatsapp-inbound', onInbound);
+    }, [incoming_message.WaId, requestHistoryPage]);
+
+    // Opened from a push notification: scroll the message it pointed at into view and flash it.
+    // If it is not on the first page (older than the newest 20) nothing happens.
+    useEffect(() => {
+        if (!highlight_id || loadingHistory) return;
+        const bubble = document.querySelector(`[data-msg-id="${highlight_id}"]`);
+        if (!bubble) return;
+        bubble.scrollIntoView({ block: 'center' });
+        bubble.classList.add('msg-highlight');
+        const timer = setTimeout(() => bubble.classList.remove('msg-highlight'), 2000);
+        return () => clearTimeout(timer);
+    }, [highlight_id, loadingHistory]);
 
     return (
         <form onSubmit={handleSubmit}>

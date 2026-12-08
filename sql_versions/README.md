@@ -31,5 +31,6 @@ Database changes for `app.db` (SQLite). The app runs no migrations itself; apply
 | `20261106165300_add_twilio_generated_columns.sql` | feature 017 (branch `017-whatsapp-history-pagination`) | Not idempotent. Run before deploying 017, or the server won't start. |
 | `20261106165400_add_twilio_message_history_indexes.sql` | feature 017 (branch `017-whatsapp-history-pagination`) | Needs the generated columns above. |
 | `20261119130941_add_member_card_pass_expiry_date.sql` | branch `018-wallet-card-generators` | Not idempotent. Backfills existing passes as matching the current expiry. |
+| `20261208143158_create_admin_push_devices.sql` | feature 022 (branch `022-whatsapp-push-notifications`) | Idempotent. Table for admin web-push devices (Firebase Installation IDs). |
 
 Apply one: `sqlite3 app.db < sql_versions/<file>.sql`

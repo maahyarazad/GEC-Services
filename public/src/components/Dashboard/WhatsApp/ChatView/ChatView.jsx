@@ -83,8 +83,14 @@ const ChatView = ({ messages, loadingHistory, hasMore = false, loadingMore = fal
     const sentinelRef = useRef(null);
     const initialScrollDoneRef = useRef(false);
     const anchorRef = useRef({ id: null, top: 0 });
+    // A newer message appended at the bottom (e.g. a reply that arrives while the chat is open)
+    // scrolls into view only if the reader was already at the bottom; someone reading older
+    // messages is not pulled away.
+    const lastIdRef = useRef(null);
+    const nearBottomRef = useRef(true);
 
     const firstId = messages?.length ? (messages[0].id ?? 0) : null;
+    const lastId = messages?.length ? (messages[messages.length - 1].id ?? messages.length) : null;
 
     const findMessageEl = (el, id) =>
         id === null ? null : el.querySelector(`[data-msg-id="${CSS.escape(String(id))}"]`);
@@ -106,7 +112,10 @@ const ChatView = ({ messages, loadingHistory, hasMore = false, loadingMore = fal
         } else if (firstId !== anchorRef.current.id) {
             const oldFirst = findMessageEl(el, anchorRef.current.id);
             if (oldFirst) el.scrollTop += oldFirst.offsetTop - anchorRef.current.top;
+        } else if (lastId !== lastIdRef.current && nearBottomRef.current) {
+            el.scrollTop = el.scrollHeight;
         }
+        lastIdRef.current = lastId;
 
         const first = findMessageEl(el, firstId);
         anchorRef.current = { id: firstId, top: first ? first.offsetTop : 0 };
@@ -133,7 +142,15 @@ const ChatView = ({ messages, loadingHistory, hasMore = false, loadingMore = fal
     return (
         // overflow-anchor: none — the browser's own scroll anchoring would fight
         // the manual scroll restore above and double the jump.
-        <div className="chat-container" ref={containerRef} style={{ overflowAnchor: "none" }}>
+        <div
+            className="chat-container"
+            ref={containerRef}
+            style={{ overflowAnchor: "none" }}
+            onScroll={(e) => {
+                const box = e.currentTarget;
+                nearBottomRef.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+            }}
+        >
             {loadingHistory ? (
                 <div className="d-flex justify-content-center align-items-center w-100 h-100">
                     <CircularProgress size={30} color="inherit" />
