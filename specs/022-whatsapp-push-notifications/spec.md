@@ -14,7 +14,7 @@ Admin-panel users (full tier) who answer WhatsApp replies from members and guest
 
 ### US1 - Admin gets a push when someone replies (P1)
 **Acceptance**
-1. Given an admin device has enabled notifications, when a contact sends a free-text, image, audio, document or contact-card message, then within a few seconds the device shows a notification titled with the contact's name (or the WhatsApp profile name, or `+<number>` when unknown) and a body with the message text, cut to 120 characters. Media without text shows a label ("Photo", "Voice message", "Document", "Contact").
+1. Given an admin device has enabled notifications, when a contact sends a free-text, image, audio, document or contact-card message, then within a few seconds the device shows a notification titled with the contact's name from `contact_book` (matched on the webhook's `From` number), else the WhatsApp profile name (`ProfileName`), and only when both are missing `+<number>` and a body with the message text, cut to 120 characters. Media without text shows a label ("Photo", "Voice message", "Document", "Contact").
 2. Given the message is a button tap (`MessageType = button` or a non-empty `ButtonPayload`), then no notification is sent. The reply is still saved and auto-answered as today.
 3. Given several messages from the same contact, then they collapse into one notification per contact (the newest text wins).
 4. Given the push provider is down, misconfigured or no device is registered, then the webhook behaves exactly as today: the TwiML answer is already sent, the row is saved, and the failure is only logged.

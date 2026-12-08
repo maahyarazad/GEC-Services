@@ -216,6 +216,66 @@ test("notify: a missing database row for the contact still sends (title falls ba
   assert.equal(send.calls[0].data.title, "Anna P.");
 });
 
+test("notify: the contact is matched on From, not on WaId", async () => {
+  // Mexican-style number: WhatsApp's WaId (52 + 10 digits) differs from the digits of From (521 + 10).
+  const db = makeDb({
+    fids: ["fid_one"],
+    contacts: [{ phone: "+5215512345678", first_name: "Luis", last_name: "Garcia" }],
+  });
+  const send = fakeSender(ok);
+  const payload = textMsg({ From: "whatsapp:+5215512345678", WaId: "525512345678" });
+
+  await notifyInboundWhatsApp({ payload, responseId: 1, db, send });
+
+  assert.equal(send.calls[0].data.title, "Luis Garcia");
+});
+
+test("notify: no contact_book match on From falls back to the ProfileName, even if +WaId would match", async () => {
+  const db = makeDb({
+    fids: ["fid_one"],
+    contacts: [{ phone: "+525512345678", first_name: "Someone", last_name: "Else" }], // the +WaId form
+  });
+  const send = fakeSender(ok);
+  const payload = textMsg({ From: "whatsapp:+5215512345678", WaId: "525512345678", ProfileName: "Luis G." });
+
+  await notifyInboundWhatsApp({ payload, responseId: 1, db, send });
+
+  assert.equal(send.calls[0].data.title, "Luis G.");
+});
+
+test("notify: a contact row without a name falls back to the ProfileName", async () => {
+  const db = makeDb({
+    fids: ["fid_one"],
+    contacts: [{ phone: "+491728131665", first_name: "", last_name: null }],
+  });
+  const send = fakeSender(ok);
+
+  await notifyInboundWhatsApp({ payload: textMsg(), responseId: 1, db, send });
+
+  assert.equal(send.calls[0].data.title, "Anna P.");
+});
+
+test("notify: no contact match and no ProfileName ends with the number", async () => {
+  const db = makeDb({ fids: ["fid_one"] });
+  const send = fakeSender(ok);
+
+  await notifyInboundWhatsApp({ payload: textMsg({ ProfileName: undefined }), responseId: 1, db, send });
+
+  assert.equal(send.calls[0].data.title, "+491728131665");
+});
+
+test("notify: without From the contact is looked up by +WaId", async () => {
+  const db = makeDb({
+    fids: ["fid_one"],
+    contacts: [{ phone: "+491728131665", first_name: "Anna", last_name: "Schmidt" }],
+  });
+  const send = fakeSender(ok);
+
+  await notifyInboundWhatsApp({ payload: textMsg({ From: undefined }), responseId: 1, db, send });
+
+  assert.equal(send.calls[0].data.title, "Anna Schmidt");
+});
+
 test("notify: a dead FID is removed, the others stay", async () => {
   const db = makeDb({ fids: ["fid_live", "fid_dead"] });
   const deadCode = [...DEAD_FID_CODES][0];

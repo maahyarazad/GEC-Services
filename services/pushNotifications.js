@@ -87,11 +87,21 @@ function buildPushMessage(payload, { contactName, responseId } = {}) {
   return { data };
 }
 
-function lookupContactName(db, waId) {
+// The number the contact is stored under in contact_book: Twilio's From ("whatsapp:+971...") without
+// the channel prefix, the same match handleAutoResponse uses. WaId is only a fallback for a payload
+// without From (the two can differ: for some countries WhatsApp's WaId is not the digits of From).
+function callerPhone(payload) {
+  const from = String(payload?.From ?? "").replace(/^whatsapp:/i, "").trim();
+  return from || `+${waIdOf(payload)}`;
+}
+
+// Name of the contact for the notification title, or "" when contact_book has no match: the title
+// then falls back to the WhatsApp ProfileName (see buildPushMessage).
+function lookupContactName(db, payload) {
   try {
     const row = db
       .prepare("SELECT first_name, last_name FROM contact_book WHERE phone = ?")
-      .get(`+${waId}`);
+      .get(callerPhone(payload));
     return row ? oneLine(`${row.first_name ?? ""} ${row.last_name ?? ""}`) : "";
   } catch (err) {
     return "";
@@ -142,7 +152,7 @@ async function notifyInboundWhatsApp({ payload, responseId, db, send } = {}) {
     const sender = send === undefined ? getDefaultSender() : send;
     if (!sender) return result;
 
-    const contactName = lookupContactName(handle, waIdOf(payload));
+    const contactName = lookupContactName(handle, payload);
     const { data } = buildPushMessage(payload, { contactName, responseId });
     const batch = await sender({ fids, data, webpush: WEBPUSH_OPTIONS });
 

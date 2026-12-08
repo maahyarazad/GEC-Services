@@ -30,11 +30,11 @@ FCM data payload; every value is a string.
 | `type` | `whatsapp_inbound` | lets the worker and page ignore other kinds later |
 | `waId` | `491728131665` | digits only, from the Twilio `WaId` field |
 | `msgId` | `r:7059` | `r:` + `twilio_responses.id` returned by `dbService.create`; same format as the history `id` |
-| `title` | `Anna Schmidt` | `contact_book` first + last name, else `ProfileName`, else `+<waId>` |
+| `title` | `Anna Schmidt` | `contact_book` first + last name, matched on the webhook's `From` number (without `whatsapp:`); if there is no match, `ProfileName`; only if that is empty too, `+<waId>` |
 | `body` | `Can I bring a guest?` | `Body` cut to 120 characters, or a media label |
 | `url` | `/admin?tab=whatsapp-broadcast&view=response-logs&reply=491728131665&msg=r:7059` | path only; the worker resolves it against its own origin |
 | `tag` | `wa-491728131665` | one notification per contact |
 
 ## Existing data used (unchanged)
 - `twilio_responses.payload` JSON fields: `From`, `WaId`, `ProfileName`, `MessageType`, `ButtonPayload`, `Body`, `NumMedia`, `MediaContentType0`.
-- `contact_book` (`phone = '+' || WaId`) for the contact name.
+- `contact_book` (`phone` = `From` without the `whatsapp:` prefix, e.g. `+971555511018`, the same match `handleAutoResponse` uses) for the contact name. `+<WaId>` is used only when a payload has no `From`.

@@ -27,7 +27,7 @@ flowchart LR
 - **Not pushed**: every button tap (`MessageType = button` or a `ButtonPayload`): Attend, Not attend, Interested,
   Not interested, Unsubscribe, Confirm. They are still saved and auto-answered as before.
 - **One notification per contact**: a newer message from the same contact replaces the earlier one (and alerts again).
-- **Title and text**: the contact's name (else the WhatsApp profile name, else `+<number>`); the message text cut
+- **Title and text**: the contact's name from `contact_book`, matched on the sender's `From` number (as the auto-response does); if there is no match, the WhatsApp profile name; only if that is empty too, `+<number>`. The message text is cut
   to 120 characters, or "Photo", "Voice message", "Document", "Contact", "Location" for media without text.
 - **Open chat**: when an Instant Reply is open for that number in a focused tab, it adds the new message by itself.
 - Push never affects the webhook: the answer to Twilio is sent first, and any push error is only logged.
