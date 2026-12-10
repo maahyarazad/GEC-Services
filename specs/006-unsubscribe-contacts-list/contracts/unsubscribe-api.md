@@ -20,17 +20,27 @@ filtering.
 
 ### Query parameters
 
-Handled by `dbService._QuerySqlConverter` — identical semantics to `GET /api/contacts`.
+Handled by `dbService._QuerySqlConverter` — same operator semantics as `GET /api/contacts` — **after**
+`services/unsubscribeQuery.js` `sanitizeUnsubscribeQuery()` has cleaned the query (fix of 2026-12-10,
+spec `022-whatsapp-push-notifications` US5). The converter cannot qualify column names for a join, and
+both tables have `phone` / `id`, so a bare `filterField[]=phone` used to fail with
+`ambiguous column name: phone` (HTTP 500). Field names are now mapped to qualified columns from an
+allow-list, and nothing else is passed on.
 
 | Param | Type | Default | Notes |
 |---|---|---|---|
-| `page` | string (1-based) | `"1"` | Converted internally to 0-based `pageNumber` |
-| `pageSize` | string | `"10"` | Grid sends 25 / 50 / 100 |
-| `sortField` | string | `uc.id` | Must be a qualified or projected column |
-| `sortOrder` | `asc` \| `desc` | `desc` | Newest opt-outs first by default |
-| `filterField` | string | — | Sent with `filterOperator` + `filterValue` |
-| `filterOperator` | string | — | `contains`, `equals`, `startsWith`, `endsWith`, `eq`, `neq`, `gt`, `gte`, `lt`, `lte` |
-| `filterValue` | string | — | |
+| `page` | string (1-based) | `"1"` | Converted internally to 0-based `pageNumber`. Anything that is not a positive integer gives `"1"` |
+| `pageSize` | string | `"25"` | Grid sends 25 / 50 / 100. Not a positive integer gives `"25"`; clamped to at most `100` |
+| `sortField` | string | `uc.id` | One of the response field names listed below; an unknown value is ignored (default sort) |
+| `sortOrder` | `asc` \| `desc` | `desc` | Newest opt-outs first by default. Case-insensitive; anything else is ignored |
+| `filterField` | string | — | One of the response field names listed below; an unknown field is ignored together with its operator and value. Sent with `filterOperator` + `filterValue` |
+| `filterOperator` | string | — | `contains`, `equals`, `startsWith`, `endsWith`, `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `isEmpty`, `isNotEmpty`; an unknown operator is ignored with its field and value |
+| `filterValue` | string | — | Must be a string; an array or object entry is ignored |
+
+Accepted field names for `sortField` and `filterField` (the names in the `200` body), and the column each
+one means: `id` → `uc.id`, `phone` → `uc.phone`, `created_at` → `uc.created_at`, `contact_id` → `cb.id`,
+`title`, `first_name`, `last_name`, `gender`, `language`, `type`, `club_partner_name`, `blacklist` → the
+same-named `cb.` column. Any other query key (including the legacy `filter_*` keys) is ignored on this endpoint.
 
 ### Behaviour
 

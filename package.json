@@ -14,7 +14,8 @@
     "test:wallet": "node --test tests/wallet/*.test.js",
     "test:members": "node --test tests/members/*.test.js",
     "test:email": "node --test tests/email/*.test.js",
-    "test:push": "node --test tests/push/*.test.js"
+    "test:push": "node --test tests/push/*.test.js",
+    "test:unsubscribe": "node --test tests/unsubscribe/*.test.js"
   },
   "keywords": [],
   "author": "",

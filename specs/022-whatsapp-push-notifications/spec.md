@@ -38,6 +38,16 @@ Admin-panel users (full tier) who answer WhatsApp replies from members and guest
 2. A message from another number does not reload the open chat.
 3. Admins who did not enable notifications keep today's behavior (no live refresh).
 
+### US5 - The Unsubscribed Contacts grid filters and sorts without a server error (P1, fix found on this branch)
+Not part of push notifications; fixed on this branch at the user's request (2026-12-10). It concerns `GET /api/unsubscribe-contacts` from feature `006-unsubscribe-contacts-list`, whose FR-004 requires server-side pagination, sorting and filtering.
+
+**Acceptance**
+1. Given the Unsubscribed Contacts panel is open, when an admin filters **Phone** "contains" `971515` (request `GET /api/unsubscribe-contacts?page=1&pageSize=25&sortField=created_at&sortOrder=desc&filterField[]=phone&filterOperator[]=contains&filterValue[]=971515`), then the server answers 200 with the matching rows and a `total` that counts the same rows, not 500.
+2. Every column the grid can filter or sort on (Phone, Type, Language, Club / Partner, Unsubscribed At) works in both directions with any operator the grid offers, with the same result as the equivalent SQL on the joined tables.
+3. A field name that is not a column of the grid is ignored (no filter, default sort) and never reaches the SQL text; the legacy `filter_*` query keys are ignored on this endpoint.
+4. If the list cannot be loaded, the panel shows an error message instead of silently keeping the old rows.
+5. Unchanged: the response envelope, the join to `contact_book`, `uc.id AS id` / `cb.id AS contact_id` aliasing (FR-009), and `DELETE /api/unsubscribe-contacts`.
+
 ## Assumptions
 - Every registered admin device gets every notification. The password-login admin token has no email, so per-person routing is not possible without a new auth change.
 - Message text on a lock screen is acceptable to the club (the team already reads these in the panel). The text is cut to 120 characters.

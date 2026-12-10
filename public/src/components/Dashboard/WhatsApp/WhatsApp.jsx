@@ -283,13 +283,18 @@ const WhatsappBroadcast = () => {
                 const response_data = await response.json();
                 setUnsubscribeList(response_data.data);
                 if (response_data.total !== undefined) setUnsubscribeRowCount(response_data.total);
+            } else {
+                // Keep the rows on screen, but say why they did not refresh (a 500 used to be silent).
+                const body = await response.json().catch(() => null);
+                showSnackbar(body?.message || 'Could not load unsubscribed contacts', 'error');
             }
         } catch (err) {
             console.error('Failed to fetch unsubscribe contacts:', err);
+            showSnackbar('Could not load unsubscribed contacts', 'error');
         } finally {
             setloading_logs(false);
         }
-    }, []);
+    }, [showSnackbar]);
 
 
 

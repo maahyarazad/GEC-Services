@@ -52,3 +52,12 @@ Facts below were read from the code or checked against the installed SDK typings
 3. **iOS**: needs Home Screen install; `isSupported()` guards the control and the UI says so.
 4. **Order in the webhook**: the push is sent after `handleAutoResponse` and `dbService.create` (it needs the id). The TwiML answer is already sent, so Twilio is not delayed; the push is delayed by the auto-response, normally under a couple of seconds. Moving `create` earlier would change existing behaviour and is not done.
 5. **New SDK surface**: the FID API is recent; versions are pinned with `^` on the current majors, and the fallback (token API) is documented in the guide the request came from.
+
+## R11 - `GET /api/unsubscribe-contacts` 500 on a Phone filter (US5, found 2026-12-10)
+**Evidence (production log)**: `Failed to fetch unsubscribe contacts: SqliteError: ambiguous column name: phone`, thrown by `db.prepare` in `_getTotalCount` (`services/dbService.js:639`), called at `routes/contact_book.js:558`. Reproduced locally through the real router: 500 with the same message.
+
+**Cause**: the route called `_QuerySqlConverter` without the join, so `filterField[]=phone` became a bare `phone LIKE ?`, and `unsubscribe_contacts` (`uc`) and `contact_book` (`cb`) both have `phone` (and `id`). The converter, when given a join, builds its alias from `table_name[table_name.length - 1]`, the last character of the string (`c.phone`, "no such column"), so passing the join is not a fix. Field names, sort names and operator names are also inserted into the SQL text or looked up with `operatorMap[operator]` unchecked (an operator such as `constructor` resolves to an inherited method).
+
+**Decision**: allow-list in the route, shared converter untouched. `services/unsubscribeQuery.js` maps the 12 response field names to qualified columns, keeps only the 12 operators the converter implements, drops legacy `filter_*` / unknown keys, and validates `page` / `pageSize` (1-100, default 25). `partner_onboarding.js` uses the same converter with a join; see "Follow-ups" in `tasks.md`.
+
+**Why the failure was silent**: the grid's fetch ignored any status but 200; it now shows a snackbar.
