@@ -37,19 +37,34 @@ const EventSearch = ({
         [events, searchTerm]
     );
 
-    // Holds the in-flight request so we can cancel a superseded fetch or one
-    // still running when the component unmounts (prevents setState-after-unmount).
+    // Holds the in-flight request so a newer fetch can cancel it: a slow response for the
+    // previous event (or an older refresh) must never overwrite the list that is now shown.
     const abortRef = useRef(null);
+    // True while a foreground (event selection) load still owns the shared loading flag.
+    const foregroundPendingRef = useRef(false);
 
-    const fetchGuestList = useCallback(async (id) => {
+    // `background: true` is a refresh of the event already on screen (the real-time refetch
+    // after Complete Attendance etc.): it leaves `guestListLoading` alone, so GuestListPanel
+    // keeps its grid mounted and the grid keeps its page, sort, filters and columns.
+    // Selecting an event is the foreground case and still shows the loader and resets the grid.
+    const fetchGuestList = useCallback(async (id, { background = false } = {}) => {
 
+        abortRef.current?.abort();
         const controller = new AbortController();
+        abortRef.current = controller;
+
+        // A background refresh that supersedes a foreground load takes over its loading flag,
+        // otherwise the aborted load would leave the spinner on for good.
+        const showLoading = !background || foregroundPendingRef.current;
 
         try {
-            setLoading(true);
-            // Shared flag so GuestListPanel can unmount its grid and show a
-            // loading indicator while the new event's guest list is fetched.
-            dispatch(setGuestListLoading(true));
+            if (showLoading) {
+                foregroundPendingRef.current = true;
+                setLoading(true);
+                // Shared flag so GuestListPanel can unmount its grid and show a
+                // loading indicator while the new event's guest list is fetched.
+                dispatch(setGuestListLoading(true));
+            }
             const response = await fetch(
                 `${import.meta.env.VITE_SERVERURL}/api/contacts?guest_list=1&event_id=${id}`,
                 { credentials: "include", signal: controller.signal }
@@ -61,14 +76,22 @@ const EventSearch = ({
                 return;
             }
 
-            dispatch(setSelectedGuestList(responseData.data ?? []));
+            // Drop the result if another event has been selected since this was requested.
+            if (eventIdRef.current?.id === id) {
+                dispatch(setSelectedGuestList(responseData.data ?? []));
+            }
         } catch (error) {
             if (error.name !== 'AbortError') console.error(error);
         } finally {
-            // Skip state updates if this request was aborted (unmounted/superseded).
+            // Skip state updates if this request was superseded by a newer fetch; that one
+            // finishes the job (and clears the loading flag if it owns it).
             if (!controller.signal.aborted) {
-                setLoading(false);
-                dispatch(setGuestListLoading(false));
+                if (showLoading) {
+                    foregroundPendingRef.current = false;
+                    setLoading(false);
+                    dispatch(setGuestListLoading(false));
+                }
+                if (abortRef.current === controller) abortRef.current = null;
             }
         }
     }, [dispatch]);
@@ -78,6 +101,9 @@ const EventSearch = ({
     const handleSelect = useCallback((x) => {
         setSelectedItem(x.id);
         dispatch(setSelectedEvent(x));
+        // The ref is otherwise updated by an effect after render; the stale-result check
+        // in fetchGuestList must already see the new event.
+        eventIdRef.current = x;
         fetchGuestList(x.id);
         onSelected?.();
     }, [dispatch, fetchGuestList, onSelected]);
@@ -88,7 +114,7 @@ const EventSearch = ({
     // so no fetch fires on the initial mount.)
     useEffect(() => {
         if (refetchNonce > 0 && eventIdRef.current?.id) {
-            fetchGuestList(eventIdRef.current.id);
+            fetchGuestList(eventIdRef.current.id, { background: true });
         }
     }, [refetchNonce, fetchGuestList]);
 

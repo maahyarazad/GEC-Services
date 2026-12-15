@@ -14,6 +14,11 @@ import { useSnackbar } from '../../Providers/Snackbar';
 
 const SERVER = import.meta.env.VITE_SERVERURL;
 
+// Phone layout: the columns shown by default, and where the user's own choice is remembered
+// (per device, shared by every event). Module-level so the grid sees stable values.
+const GUEST_LIST_MOBILE_FIELDS = ['first_name', 'last_name', 'active_member', 'qr', '_'];
+const GUEST_LIST_MOBILE_COLUMNS_KEY = 'gec.guestList.visibleColumns.mobile.v1';
+
 export default function GuestListPanel({ onGuestAttend, onRemoveGuest, mediaTemplates = [] }) {
     const selectedGuestList = useAppSelector(getSelectedGuestList);
     const eventId = useAppSelector(getSelectedEvent);
@@ -344,11 +349,15 @@ export default function GuestListPanel({ onGuestAttend, onRemoveGuest, mediaTemp
                         </Box>
                     ) : (
                         // Fresh grid per event — `key` forces a remount so no
-                        // pagination/sort/filter/selection state carries over.
+                        // pagination/sort/filter/selection state carries over between events.
+                        // A background refresh of the same event (e.g. after Complete Attendance)
+                        // does not set `guestListLoading`, so this grid stays mounted and keeps its view.
                         <CustomDataGrid
                             key={eid}
                             rows={selectedGuestList}
                             columns={columns}
+                            defaultVisibleFields={isMobile ? GUEST_LIST_MOBILE_FIELDS : undefined}
+                            visibilityStorageKey={isMobile ? GUEST_LIST_MOBILE_COLUMNS_KEY : undefined}
                             rowsPerPageOptions={[25, 50, 100]}
                             disableRowSelectionOnClick
                             showToolbar

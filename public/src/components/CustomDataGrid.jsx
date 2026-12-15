@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { resolveVisibleFields, loadVisibleFields, saveVisibleFields, clampPage } from './utils/gridViewState';
 import {
   Box,
   Table,
@@ -646,6 +647,15 @@ function MobileCardView({ rows, columns, loading, onRowClick, selectedRowId }) {
 
 // ─── Main CustomDataGrid ──────────────────────────────────────────────────────
 
+// localStorage can throw just by being touched (blocked cookies, some private modes): treat that as "no storage".
+function getStorage() {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * CustomDataGrid
  *
@@ -667,6 +677,12 @@ function MobileCardView({ rows, columns, loading, onRowClick, selectedRowId }) {
  * @param {function} onSortModelChange
  * @param {Array}    filterItems           - [{ id, field, operator, value }]  (server-side filters)
  * @param {function} onFilterItemsChange   - called with updated filterItems array
+ *
+ * Column visibility (both optional; without them every column is visible and nothing is stored):
+ * @param {string[]} defaultVisibleFields  - column `field`s visible when nothing is saved
+ * @param {string}   visibilityStorageKey  - localStorage key that remembers the visible columns. When this key or
+ *                                           defaultVisibleFields changes while mounted, the visible columns are
+ *                                           re-resolved; page, sort and filters are left alone.
  *
  * Client-side mode: no need to pass server-side props; component handles pagination/sort/filter internally.
  */
@@ -697,6 +713,10 @@ const CustomDataGrid = ({
   onRowClick,
   selectedRowId,
   sx,
+
+  // Column visibility
+  defaultVisibleFields,
+  visibilityStorageKey,
 }) => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -707,8 +727,25 @@ const CustomDataGrid = ({
   const [internalSortModel, setInternalSortModel] = useState([]);
   const [internalFilters, setInternalFilters] = useState([]);
 
-  // Column visibility
-  const [visibleFields, setVisibleFields] = useState(() => new Set(columns.map((c) => c.field)));
+  // Column visibility: saved choice (if a key is given) > defaultVisibleFields > every column.
+  const resolveFields = () => resolveVisibleFields({
+    allFields: columns.map((c) => c.field),
+    defaults: defaultVisibleFields,
+    saved: loadVisibleFields(getStorage(), visibilityStorageKey),
+  });
+  const visibilityScope = `${visibilityStorageKey ?? ''}::${defaultVisibleFields ? defaultVisibleFields.join('|') : ''}`;
+  const [visibleFields, setVisibleFields] = useState(resolveFields);
+  const [resolvedScope, setResolvedScope] = useState(visibilityScope);
+  if (resolvedScope !== visibilityScope) {
+    // The layout changed (e.g. phone <-> desktop) so the key / defaults changed: pick the matching columns
+    // right away, in the same render. Page, sort and filters live in their own state and are not touched.
+    setResolvedScope(visibilityScope);
+    setVisibleFields(resolveFields());
+  }
+  const handleVisibilityChange = useCallback((next) => {
+    setVisibleFields(next);
+    if (visibilityStorageKey) saveVisibleFields(getStorage(), visibilityStorageKey, next);
+  }, [visibilityStorageKey]);
 
   // ── Resolve active state ───────────────────────────────────────────────────
   const isServerFilter = filterMode === 'server';
@@ -783,12 +820,17 @@ const CustomDataGrid = ({
     return result;
   }, [rows, isServerFilter, isServerSort, isServerPage, activeFilters, activeSortModel]);
 
+  // The page actually shown. After the data shrinks (a refresh, a filter) the stored page can be past the end;
+  // show the nearest valid page instead of an empty one. Only the shown page changes; the stored page is left
+  // alone, so rows that are briefly empty while loading do not reset it. Server pagination is the parent's: untouched.
+  const shownPage = isServerPage ? activePage : clampPage(activePage, activePageSize, processedRows.length);
+
   // Client-side pagination slice
   const pagedRows = useMemo(() => {
     if (isServerPage) return processedRows;
-    const start = activePage * activePageSize;
+    const start = shownPage * activePageSize;
     return processedRows.slice(start, start + activePageSize);
-  }, [isServerPage, processedRows, activePage, activePageSize]);
+  }, [isServerPage, processedRows, shownPage, activePageSize]);
 
   const effectiveTotal = isServerPage ? (totalRows ?? 0) : processedRows.length;
 
@@ -818,7 +860,7 @@ const CustomDataGrid = ({
           filters={activeFilters}
           onFiltersChange={handleFiltersChange}
           visibleFields={visibleFields}
-          onVisibilityChange={setVisibleFields}
+          onVisibilityChange={handleVisibilityChange}
         />
       )}
 
@@ -961,7 +1003,7 @@ const CustomDataGrid = ({
         <TablePagination
           component="div"
           count={effectiveTotal}
-          page={activePage}
+          page={shownPage}
           onPageChange={handlePageChange}
           rowsPerPage={activePageSize}
           onRowsPerPageChange={handleRowsPerPageChange}
