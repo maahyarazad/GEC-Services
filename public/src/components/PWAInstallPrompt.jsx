@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import Button from '@mui/material/Button';
+import { keyframes } from '@mui/material/styles';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
@@ -22,6 +23,33 @@ import IosShareIcon from '@mui/icons-material/IosShare';
 //
 // Docs: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/How_to/Trigger_install_prompt
 
+// The button is not meant to stay on screen: it leaves by itself AUTO_HIDE_MS after it appears
+// (unless it is being used, see `paused` below) with a short slide-down + fade, and arrives with the
+// matching slide-up + fade. Once gone it stays gone until the next page load.
+const AUTO_HIDE_MS = 5000;
+const ENTER_MS = 300;
+const EXIT_MS = 300;
+const SLIDE_PX = 24;
+
+const slideIn = keyframes`
+    from { opacity: 0; transform: translateY(${SLIDE_PX}px); }
+    to   { opacity: 1; transform: translateY(0); }
+`;
+const slideOut = keyframes`
+    from { opacity: 1; transform: translateY(0); }
+    to   { opacity: 0; transform: translateY(${SLIDE_PX}px); }
+`;
+
+// Keyboard focus only: a programmatic focus (MUI hands focus back to the button when the iOS help
+// closes) after a mouse or touch click must not count as "the user is on the button".
+function isFocusVisible(element) {
+    try {
+        return element.matches(':focus-visible');
+    } catch {
+        return false; // very old browser: no :focus-visible, fall back to hover-only
+    }
+}
+
 // iPadOS reports a Mac user agent, so also treat touch-capable "Mac" as iOS.
 function isIOS() {
     const ua = window.navigator.userAgent;
@@ -34,6 +62,13 @@ export default function PWAInstallPrompt() {
     const [installPrompt, setInstallPrompt] = useState(null);
     const [installed, setInstalled] = useState(false);
     const [showIOSHelp, setShowIOSHelp] = useState(false);
+
+    // Auto-hide: `leaving` = the exit animation is playing, `dismissed` = gone for this page load.
+    const [leaving, setLeaving] = useState(false);
+    const [dismissed, setDismissed] = useState(false);
+    // Being used: the pointer is over the button or it has keyboard focus.
+    const [hovered, setHovered] = useState(false);
+    const [focused, setFocused] = useState(false);
 
     // Detect whether the app is already installed so we never offer the prompt
     // twice. Two signals: running in standalone display mode (launched from the
@@ -111,16 +146,52 @@ export default function PWAInstallPrompt() {
 
     const iOS = isIOS();
 
+    // The component renders a button right now. (Hooks stay above the early returns below.)
+    const visible = !installed && !dismissed && (installPrompt !== null || iOS);
+    // Hold the timer while the visitor is using the button or reading the iOS instructions.
+    const paused = hovered || focused || showIOSHelp;
+
+    // Start the clock when the button is on screen and not in use; a pause clears it and a full new
+    // AUTO_HIDE_MS starts when the pause ends. Cleared on unmount and on install.
+    useEffect(() => {
+        if (!visible || leaving || paused) return undefined;
+        const timer = setTimeout(() => setLeaving(true), AUTO_HIDE_MS);
+        return () => clearTimeout(timer);
+    }, [visible, leaving, paused]);
+
+    // Let the exit animation finish, then remove the button for the rest of the page's life.
+    useEffect(() => {
+        if (!leaving) return undefined;
+        const timer = setTimeout(() => setDismissed(true), EXIT_MS);
+        return () => clearTimeout(timer);
+    }, [leaving]);
+
     // Never offer to install an app that's already installed. Otherwise we need
     // either a deferred prompt (Chromium) or the manual iOS path.
-    if (installed) return null;
+    if (installed || dismissed) return null;
     if (!installPrompt && !iOS) return null;
+
+    const usageHandlers = {
+        // Mouse only: a tap on a touch screen also fires hover events and mouseleave may never come.
+        onPointerEnter: (e) => { if (e.pointerType === 'mouse') setHovered(true); },
+        onPointerLeave: () => setHovered(false),
+        onFocus: (e) => { if (isFocusVisible(e.currentTarget)) setFocused(true); },
+        onBlur: () => setFocused(false),
+    };
 
     const buttonSx = {
         position: 'fixed',
         bottom: 16,
         left: 16,
         zIndex: 2000,
+        // Slide up on arrival, slide down on the way out. `forwards` keeps the end state until removal.
+        animation: leaving
+            ? `${slideOut} ${EXIT_MS}ms ease-in forwards`
+            : `${slideIn} ${ENTER_MS}ms ease-out`,
+        // A fading button must not start a half-finished install.
+        pointerEvents: leaving ? 'none' : 'auto',
+        // Reduced motion: no movement; it just appears and, after the timeout, disappears.
+        '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
         textTransform: 'none',
         borderRadius: 8,
         boxShadow: 3,
@@ -139,6 +210,7 @@ export default function PWAInstallPrompt() {
                     variant="contained"
                     startIcon={<IosShareIcon />}
                     sx={buttonSx}
+                    {...usageHandlers}
                 >
                     Install App
                 </Button>
@@ -168,6 +240,7 @@ export default function PWAInstallPrompt() {
             variant="contained"
             startIcon={<GetAppIcon />}
             sx={buttonSx}
+            {...usageHandlers}
         >
             Install App
         </Button>
