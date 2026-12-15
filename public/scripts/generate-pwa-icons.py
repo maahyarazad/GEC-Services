@@ -12,7 +12,7 @@ Keep public/site.webmanifest in step with this list.
 The logo is cropped from the source once and scaled DOWN to every size (never up), on an opaque white
 background that matches the manifest's background_color. A size whose logo would be wider than the
 source logo (about 540px) is refused: enlarging it would only make it blurrier.
- - "any" icons use most of the canvas so the logo is as large as possible.
+ - "any" icons use almost the whole canvas (96% wide) so the logo is as large as possible; Android's PWA splash screen is built from them.
  - "maskable" icons keep the whole logo inside the safe zone (a circle of 40% of the icon's width, per the
    W3C/Chrome guidance), so no launcher mask (circle, squircle, ...) can cut into it.
 """
@@ -56,7 +56,7 @@ def render(size, content_width_ratio, sharpen):
 # 37% leaves a little margin.
 half_diag_ratio = math.hypot(LW / 2, LH / 2) / LW  # half-diagonal as a fraction of the logo width
 MASKABLE_RATIO = 0.37 / half_diag_ratio
-ANY_RATIO = 0.84
+ANY_RATIO = 0.96  # large: the splash screen shows this icon at a browser-chosen size, so a bigger logo is the only way to enlarge it
 APPLE_RATIO = 0.80
 
 ANY_SIZES = [96, 128, 144, 192, 256, 384, 512]
