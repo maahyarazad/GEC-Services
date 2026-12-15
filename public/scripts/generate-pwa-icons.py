@@ -4,7 +4,7 @@
     python3 scripts/generate-pwa-icons.py          (run from public/; needs Pillow + numpy)
 
 Writes into public/ (served at the site root):
-  web-app-manifest-{96,128,144,192,256,384,512}x{...}.png            purpose "any"
+  web-app-manifest-{192,256,384,512}x{...}.png            purpose "any"
   web-app-manifest-maskable-{192,384,512}x{...}.png                  purpose "maskable"
   apple-touch-icon.png                                               180x180, iOS
 Keep public/site.webmanifest in step with this list.
@@ -59,7 +59,9 @@ MASKABLE_RATIO = 0.37 / half_diag_ratio
 ANY_RATIO = 0.96  # large: the splash screen shows this icon at a browser-chosen size, so a bigger logo is the only way to enlarge it
 APPLE_RATIO = 0.80
 
-ANY_SIZES = [96, 128, 144, 192, 256, 384, 512]
+# 192, 256, 384 and 512 only: the sizes browsers pick for the install dialog, the launcher and the
+# splash screen. Smaller ones (96/128/144) would only give the browser a chance to pick a too-small file.
+ANY_SIZES = [192, 256, 384, 512]
 MASKABLE_SIZES = [192, 384, 512]
 
 jobs = (
