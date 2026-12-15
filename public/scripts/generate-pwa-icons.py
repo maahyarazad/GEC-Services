@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Regenerate the PWA / home-screen icons from src/assets/media/adaptive-icon.png.
+
+    python3 scripts/generate-pwa-icons.py          (run from public/; needs Pillow + numpy)
+
+Writes into public/ (served at the site root):
+  web-app-manifest-192x192.png, web-app-manifest-512x512.png                    purpose "any"
+  web-app-manifest-maskable-192x192.png, web-app-manifest-maskable-512x512.png  purpose "maskable"
+  apple-touch-icon.png                                                          180x180, iOS
+
+The logo is cropped from the source once and scaled DOWN to every size (never up), on an opaque white
+background that matches the manifest's background_color.
+ - "any" icons use most of the canvas so the logo is as large as possible.
+ - "maskable" icons keep the whole logo inside the safe zone (a circle of 40% of the icon's width, per the
+   W3C/Chrome guidance), so no launcher mask (circle, squircle, ...) can cut into it.
+"""
+import math
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+ROOT = Path(__file__).resolve().parent.parent
+SRC = ROOT / "src/assets/media/adaptive-icon.png"
+OUT = ROOT / "public"
+WHITE = (255, 255, 255)
+
+src = Image.open(SRC).convert("RGBA")
+
+# Tight bounding box of the visible logo (ignore transparent / near-white pixels).
+px = np.array(src).astype(int)
+visible = ((255 - px[:, :, :3]).sum(axis=2) > 12) & (px[:, :, 3] > 10)
+ys, xs = np.where(visible)
+logo = src.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
+LW, LH = logo.size
+# Flatten on white at full resolution, so resizing never blends with a transparent fringe.
+flat = Image.new("RGB", logo.size, WHITE)
+flat.paste(logo, mask=logo.getchannel("A"))
+
+
+def render(size, content_width_ratio, sharpen):
+    """Square icon: the logo centred, `content_width_ratio` of the width wide."""
+    w = round(size * content_width_ratio)
+    h = round(w * LH / LW)
+    scaled = flat.resize((w, h), Image.LANCZOS)
+    if sharpen:  # small sizes lose the thin lettering; a light unsharp mask brings it back
+        scaled = scaled.filter(ImageFilter.UnsharpMask(radius=0.7, percent=70, threshold=2))
+    canvas = Image.new("RGB", (size, size), WHITE)
+    canvas.paste(scaled, ((size - w) // 2, (size - h) // 2))
+    return canvas
+
+
+# Maskable: the logo's half-diagonal must stay inside the safe-zone radius (40% of the width);
+# 37% leaves a little margin.
+half_diag_ratio = math.hypot(LW / 2, LH / 2) / LW  # half-diagonal as a fraction of the logo width
+MASKABLE_RATIO = 0.37 / half_diag_ratio
+ANY_RATIO = 0.84
+APPLE_RATIO = 0.80
+
+jobs = [
+    ("web-app-manifest-192x192.png", 192, ANY_RATIO),
+    ("web-app-manifest-512x512.png", 512, ANY_RATIO),
+    ("web-app-manifest-maskable-192x192.png", 192, MASKABLE_RATIO),
+    ("web-app-manifest-maskable-512x512.png", 512, MASKABLE_RATIO),
+    ("apple-touch-icon.png", 180, APPLE_RATIO),
+]
+for name, size, ratio in jobs:
+    img = render(size, ratio, sharpen=size <= 192)
+    img.save(OUT / name, optimize=True)
+    print(f"{name:42s} {size}x{size}  logo {ratio * 100:.0f}% wide")
