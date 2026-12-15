@@ -4,12 +4,14 @@
     python3 scripts/generate-pwa-icons.py          (run from public/; needs Pillow + numpy)
 
 Writes into public/ (served at the site root):
-  web-app-manifest-192x192.png, web-app-manifest-512x512.png                    purpose "any"
-  web-app-manifest-maskable-192x192.png, web-app-manifest-maskable-512x512.png  purpose "maskable"
-  apple-touch-icon.png                                                          180x180, iOS
+  web-app-manifest-{96,128,144,192,256,384,512}x{...}.png            purpose "any"
+  web-app-manifest-maskable-{192,384,512}x{...}.png                  purpose "maskable"
+  apple-touch-icon.png                                               180x180, iOS
+Keep public/site.webmanifest in step with this list.
 
 The logo is cropped from the source once and scaled DOWN to every size (never up), on an opaque white
-background that matches the manifest's background_color.
+background that matches the manifest's background_color. A size whose logo would be wider than the
+source logo (about 540px) is refused: enlarging it would only make it blurrier.
  - "any" icons use most of the canvas so the logo is as large as possible.
  - "maskable" icons keep the whole logo inside the safe zone (a circle of 40% of the icon's width, per the
    W3C/Chrome guidance), so no launcher mask (circle, squircle, ...) can cut into it.
@@ -57,14 +59,21 @@ MASKABLE_RATIO = 0.37 / half_diag_ratio
 ANY_RATIO = 0.84
 APPLE_RATIO = 0.80
 
-jobs = [
-    ("web-app-manifest-192x192.png", 192, ANY_RATIO),
-    ("web-app-manifest-512x512.png", 512, ANY_RATIO),
-    ("web-app-manifest-maskable-192x192.png", 192, MASKABLE_RATIO),
-    ("web-app-manifest-maskable-512x512.png", 512, MASKABLE_RATIO),
-    ("apple-touch-icon.png", 180, APPLE_RATIO),
-]
+ANY_SIZES = [96, 128, 144, 192, 256, 384, 512]
+MASKABLE_SIZES = [192, 384, 512]
+
+jobs = (
+    [(f"web-app-manifest-{n}x{n}.png", n, ANY_RATIO) for n in ANY_SIZES]
+    + [(f"web-app-manifest-maskable-{n}x{n}.png", n, MASKABLE_RATIO) for n in MASKABLE_SIZES]
+    + [("apple-touch-icon.png", 180, APPLE_RATIO)]
+)
 for name, size, ratio in jobs:
-    img = render(size, ratio, sharpen=size <= 192)
+    logo_px = round(size * ratio)
+    if logo_px > LW:
+        raise SystemExit(
+            f"{name}: the logo would be {logo_px}px wide but the source logo is only {LW}px; "
+            "this size would be an enlargement (blurry). Use a smaller size or a sharper source."
+        )
+    img = render(size, ratio, sharpen=size <= 256)
     img.save(OUT / name, optimize=True)
-    print(f"{name:42s} {size}x{size}  logo {ratio * 100:.0f}% wide")
+    print(f"{name:42s} {size}x{size}  logo {logo_px}px ({ratio * 100:.0f}% wide, source {LW}px)")
