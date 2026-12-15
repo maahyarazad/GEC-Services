@@ -78,7 +78,7 @@ No blocking prerequisites: the three stories touch different files, except that 
 
 - [X] T013 Run `cd public && npx eslint src/components/CustomDataGrid.jsx src/components/SlideMenu/SlideMenu.jsx` and `npm run build`; fix anything this feature introduced (findings that were there before are fine). Run `git diff public/src/components/CustomDataGrid.jsx` and confirm the two `MobileCardView` edits are still there and the rest of the diff is only T005 and T006 on top of feature 023 Done: eslint shows only findings that were there before (prop-types, unused `React`, `disableRowSelectionOnClick`, three hook warnings); `npm run build` passes; the two `MobileCardView` edits are still in the diff.
 - [ ] T014 Run the full `quickstart.md` once at 390px and 1024px and tick off SC-001 to SC-005 in `spec.md` **OPEN: manual browser check, not run (Chrome extension not connected).**
-- [ ] T015 Commit in two steps: US1 and US2 together (`SlideMenu.scss`, `SlideMenu.css`, `SlideMenu.jsx`, `CustomDataGrid.jsx` including the user's card changes, with the `specs/025-mobile-layout-and-icons` folder), then US3 (`generate-pwa-icons.py`, the icon PNGs, `site.webmanifest`) **OPEN: not done; committing is left to you.**
+- [X] T015 Commit in two steps: US1 and US2 together (`SlideMenu.scss`, `SlideMenu.css`, `SlideMenu.jsx`, `CustomDataGrid.jsx` including the user's card changes, with the `specs/025-mobile-layout-and-icons` folder), then US3 (`generate-pwa-icons.py`, the icon PNGs, `site.webmanifest`)
 
 ---
 
