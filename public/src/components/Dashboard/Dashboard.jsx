@@ -574,7 +574,7 @@ const Admin = ({ data }) => {
                     <div className="d-flex flex-column ps-3 w-100" style={{ fontWeight: 300 }}>
                         <div style={{ fontSize: 15, color: "#6b6347", fontWeight: 400 }}>GEC Services</div>
                         <div className="d-flex align-items-center justify-content-between gap-2" style={{ fontSize: 12, color: "#6b6347", fontWeight: 300 }}>
-                            Admin Dashboard
+                            <span style={{ fontWeight: 700, fontSize: "1.2em" }}>Admin Dashboard</span>
                             <Link to="/" style={{ color: "#1976d2", fontWeight: 300, fontSize: 12 }}>Member Portal</Link>
                         </div>
                     </div>
