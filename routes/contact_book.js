@@ -4,6 +4,7 @@ const dbService = require("../services/dbService");
 const authorization_middleware = require("../middleware/auth");
 const db = dbService.getDB();
 const { corruptedContactBookData } = require("../services/whatsAppSender");
+const { sanitizeUnsubscribeQuery } = require("../services/unsubscribeQuery");
 
 
 // Lookup contact by phone (normalized — strips +, -, spaces so WaId matches stored phones)
@@ -550,8 +551,15 @@ router.get(
   authorization_middleware.authorize_admin,
   (req, res) => {
     try {
+      // The query is sanitised first: the converter puts field names into the SQL as received and
+      // cannot qualify them for the join, so a bare `phone` filter failed with "ambiguous column
+      // name: phone" (both tables have it). Do not pass the join to the converter instead: it
+      // derives the alias from the last character of the table string ("c.phone").
       const { pageNumber, limit, sortField, sortOrder, filters, jsonFilters, advancedClauses } =
-        dbService._QuerySqlConverter(req.query, "unsubscribe_contacts AS uc");
+        dbService._QuerySqlConverter(
+          sanitizeUnsubscribeQuery(req.query),
+          "unsubscribe_contacts AS uc"
+        );
 
       // Count over the SAME join as the data query, so the pager can never disagree
       // with the rows actually rendered (contact_book.phone is not UNIQUE).

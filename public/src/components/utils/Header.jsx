@@ -8,6 +8,7 @@ import Tooltip from "@mui/material/Tooltip";
 import { useNavigate } from "react-router";
 import { config } from '../../ui_config';
 import GECLogo from '../../assets/background.webp'
+import { disableNotifications } from '../../services/push';
 export const Header = memo(function Header({ adminUser, adminEmail, setAdminUser, showMenu, burgerActive, setBurgerActive }) {
 
 
@@ -21,6 +22,10 @@ export const Header = memo(function Header({ adminUser, adminEmail, setAdminUser
     const navigate = useNavigate();
     const HandleLogout = async () => {
         try {
+            // Remove this browser from the WhatsApp push list while the session cookie is still valid.
+            // Never throws, and does nothing when push was never turned on here.
+            await disableNotifications();
+
             const response = await fetch(`${import.meta.env.VITE_SERVERURL}/admin/logout`, {
                 method: "POST",
                 headers: {

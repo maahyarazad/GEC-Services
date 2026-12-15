@@ -15,6 +15,7 @@ const {
 
 const dbService = require("../services/dbService");
 const { parseVCard } = require("../services/vcardParser");
+const { notifyInboundWhatsApp } = require("../services/pushNotifications");
 const db = dbService.getDB();
 const fs = require("fs");
 const path = require("path");
@@ -922,11 +923,18 @@ router.post(
       await handleAutoResponse(From, ButtonPayload, OriginalRepliedMessageSid);
 
       // Fire and forget: save raw payload + log message to DB
-      dbService.create("twilio_responses", {
+      const saved = dbService.create("twilio_responses", {
         source: "twilio",
         event_type: "whatsapp.message.received",
         payload: JSON.stringify(req.body),
       });
+
+      // Web push to the admin devices (spec 022). Button taps are filtered inside; the TwiML answer is
+      // already sent and push errors are swallowed, so this can never affect the webhook.
+      notifyInboundWhatsApp({ payload: req.body, responseId: saved?.id }).catch((err) =>
+        console.error(`${Date.now()} - push dispatch failed:`, err)
+      );
+
     } catch (err) {
       console.error(`${Date.now()} - Failed to store Twilio callback:`, err);
     }

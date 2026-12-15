@@ -1,0 +1,15 @@
+/* Flash on the message a push notification pointed at (QuickReply, prop highlight_id).
+   Separate from QuickReply.css, which is compiled from QuickReply.scss. */
+.chat-message.msg-highlight .bubble {
+  animation: msg-highlight-flash 2s ease-out;
+}
+
+@keyframes msg-highlight-flash {
+  0%,
+  60% {
+    box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.85);
+  }
+  100% {
+    box-shadow: 0 0 0 3px rgba(201, 162, 39, 0);
+  }
+}

@@ -12,6 +12,9 @@ pnpm-debug.log*
 .env.local
 .env.*.local
 google-wallet.json
+# Firebase Admin SDK service-account key (secret): the one in use, and any rotated key Firebase names the same way
+gec-services-firebase-adminsdk-fbsvc-805a0bdcc5.json
+*-firebase-adminsdk-*.json
 package-lock.json
 # public/package-lock.json
 yarn.lock

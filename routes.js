@@ -35,6 +35,7 @@ const knowledge_base = require("./routes/knowledge_base.js");
 const twilio_credentials = require("./routes/twilio_credentials.js");
 const email_log = require("./routes/email_log.js");
 const mailbox = require("./routes/mailbox.js");
+const push = require("./routes/push.js");
 
 // Routers mounted at the app root ("/").
 const rootRouters = [
@@ -65,7 +66,8 @@ const rootRouters = [
   knowledge_base,
   twilio_credentials,
   email_log,
-  mailbox
+  mailbox,
+  push
 ];
 
 function registerRoutes(app) {
