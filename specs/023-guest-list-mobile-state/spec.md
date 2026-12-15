@@ -8,6 +8,8 @@
 
 **Input**: User description: "In the Guest List DataGrid, in the Mobile View only View the FirstName, LastName, ActiveMember, QRCode, and Actions column - We need to save this state and when the Complete Attendance triggered and the list gets refreshed it should preserve the DataGridState and also the Filters should be preserved"
 
+**Amendment 2026-12-15**: "apply the same preservation of state in the datagrid for the Guestlist in the desktop application" (User Story 4; "desktop application" means the desktop layout of the admin web app, which is the only desktop client)
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Compact Guest List on a phone (Priority: P1)
@@ -62,6 +64,23 @@ A staff member filters the list (for example, by a last name or by "not yet atte
 
 ---
 
+### User Story 4 - Desktop Guest List keeps its view too (Priority: P2)
+
+A staff member works the Guest List on a desktop or laptop. After Complete Attendance the list refreshes and their filters, sort order, page, page size and column choice are all still in place, exactly as on a phone. If they hide or show columns, that choice is saved on the device and comes back after leaving the page, switching event or reloading. Until they change anything, the desktop list shows every column, as it does today.
+
+**Why this priority**: Same need as User Story 3 on a larger screen. The refresh behaviour is shared by both layouts, so the extra work is the saved column choice and proving it on desktop.
+
+**Independent Test**: At desktop width, filter, sort and go to page 2, hide one column, then complete attendance for a guest. After the refresh nothing has changed. Reload the page: the hidden column is still hidden. Resize to phone width: the phone column choice applies, not the desktop one.
+
+**Acceptance Scenarios**:
+
+1. **Given** the desktop layout with a filter, sort, page, page size and column choice, **When** attendance is completed (here or on another device) and the list refreshes, **Then** all of them are unchanged and the rows show the new attendance status.
+2. **Given** the desktop layout and nothing saved, **When** the Guest List opens, **Then** every column is shown, as before this feature.
+3. **Given** the staff member hides or shows columns on desktop, **When** they leave and return, switch event or reload, **Then** the same columns are shown.
+4. **Given** a saved desktop choice and a saved phone choice, **When** the screen is resized across the phone/desktop breakpoint, **Then** each layout shows its own saved columns and the filter, sort and page are unchanged.
+
+---
+
 ### Edge Cases
 
 - A filter is applied and the refreshed data leaves fewer rows than the current page needs (for example, the last row on the last page is filtered out). The grid must land on a valid page, not on an empty one.
@@ -77,22 +96,23 @@ A staff member filters the list (for example, by a last name or by "not yet atte
 ### Functional Requirements
 
 - **FR-001**: On a phone-sized screen, the Guest List MUST by default show only First Name, Last Name, Active Member, QR Code and Actions.
-- **FR-002**: On a desktop-sized screen, the Guest List MUST keep its current full column set and behaviour.
+- **FR-002**: On a desktop-sized screen, the Guest List MUST by default keep its current full column set and behaviour.
 - **FR-003**: Staff MUST be able to show or hide other columns on a phone-sized screen. The five columns above are the default, not a fixed limit.
 - **FR-004**: The phone column choice MUST be saved on the device and restored when the Guest List is reopened, the page is reloaded, or a different event is selected.
-- **FR-005**: The saved phone column choice MUST NOT change the desktop layout, and desktop column changes MUST NOT change the phone layout.
+- **FR-005**: The saved phone column choice and the saved desktop column choice MUST be kept separately: a change on one layout MUST NOT change the other.
 - **FR-006**: When the Guest List is refreshed after Complete Attendance, the active filters MUST be preserved.
-- **FR-007**: When the Guest List is refreshed after Complete Attendance, the sort order, current page, page size and column visibility MUST be preserved.
+- **FR-007**: When the Guest List is refreshed after Complete Attendance, the sort order, current page, page size and column visibility MUST be preserved. FR-006 to FR-010 and FR-012 apply to both the phone and the desktop layout.
 - **FR-008**: The same preservation MUST apply when a refresh is triggered by another user or device completing attendance for the same event.
 - **FR-009**: The refreshed list MUST show the updated attendance status for the affected guest(s) and the updated Attendance Progress count.
 - **FR-010**: A refresh MUST NOT replace the grid with a loader that discards the staff member's current view. A non-disruptive loading indication is acceptable.
 - **FR-011**: Selecting a different event MUST reset filters, sort and page for the new event. The saved phone column choice MUST still apply.
 - **FR-012**: If the preserved page no longer exists after a refresh, the grid MUST show the nearest valid page.
 - **FR-013**: Missing, corrupt or outdated saved data MUST fall back to the defaults without showing an error.
+- **FR-014**: On a desktop-sized screen, a column choice made by the staff member MUST be saved on the device and restored when the Guest List is reopened, the page is reloaded, or a different event is selected. With nothing saved, every column is shown.
 
 ### Key Entities
 
-- **Guest List view state**: What the staff member has set up in the grid: visible columns, applied filters, sort order, current page and page size. Column visibility is saved per device and per layout (phone or desktop). The rest lives only for the current session and event.
+- **Guest List view state**: What the staff member has set up in the grid: visible columns, applied filters, sort order, current page and page size. Column visibility is saved per device and per layout (phone or desktop), as two separate choices. The rest lives only for the current session and event.
 - **Layout (phone or desktop)**: The screen-size class that decides the default columns and which saved column choice applies.
 
 ## Success Criteria *(mandatory)*
@@ -103,7 +123,8 @@ A staff member filters the list (for example, by a last name or by "not yet atte
 - **SC-002**: After Complete Attendance, 100% of refreshes keep the applied filters, sort order, page, page size and visible columns unchanged.
 - **SC-003**: A staff member can check in several guests in a row on a filtered, sorted list without re-applying any filter or sort between guests.
 - **SC-004**: A phone column choice is still in place after leaving the page and returning, in 100% of cases where device storage is available.
-- **SC-005**: The desktop Guest List is visually and functionally identical to before this change.
+- **SC-005**: Until a staff member changes the columns, the desktop Guest List looks and works exactly as before this change.
+- **SC-006**: On desktop, 100% of refreshes after Complete Attendance keep the filters, sort order, page, page size and visible columns, and a desktop column choice is still in place after leaving the page and returning, in 100% of cases where device storage is available.
 
 ## Assumptions
 
@@ -111,5 +132,6 @@ A staff member filters the list (for example, by a last name or by "not yet atte
 - "ActiveMember", "FirstName", "LastName" and "QRCode" refer to the existing First Name, Last Name, Active Member and QR Code columns of the Guest List. "Actions" is the existing actions column.
 - "Save this state" applies to column visibility, saved on the device. Filters, sort and page are preserved across refreshes within a session but are not kept across a page reload or an event switch.
 - The Guest List is shown only to signed-in admin staff, so no new access rules are needed.
-- Column choices are saved per device, not per user account or per event.
+- Column choices are saved per device, not per user account or per event. Phone and desktop each keep their own choice.
+- A column added to the Guest List later is not shown automatically to a staff member who already saved a choice on that layout; they can turn it on from the column control. Resetting is done by clearing the site's stored data.
 - Complete Attendance and its refresh behaviour already exist. This feature changes only how the grid presents and keeps its view across that refresh.

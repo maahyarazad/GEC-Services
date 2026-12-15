@@ -34,4 +34,11 @@
 ## R8. Phone threshold
 **Decision**: reuse the panel's existing `isMobile` (below `md`). The codebase already has three thresholds and the panel's own comment says not to add a fourth.
 
+## R9. Desktop parity (US4, added 2026-12-15)
+**Finding**: the refresh fix (R1, R6, R7) lives in `EventSearch.fetchGuestList`, which both layouts use (inline on desktop, in the modal on phone). So desktop already keeps its page, sort, filters and columns across a refresh once that fix is in. Checked in code: on desktop nothing else sets `guestListLoading` or remounts the grid; only an event selection does.
+**Decision**: the only desktop change is a saved column choice, with its own key (`gec.guestList.visibleColumns.desktop.v1`) and no default set, so every column is shown until the user changes it. Phone and desktop keys are separate (FR-005).
+**Rationale**: the user asked for "the same preservation of state" on desktop; saving the column choice is the part of the phone behaviour that does not come for free. No new props or helpers are needed: `visibilityStorageKey` without `defaultVisibleFields` already means "all columns unless a choice is saved".
+**Alternatives**: one shared key for both layouts (rejected: a five-column phone choice would hide columns on desktop, and the reverse); not saving on desktop (rejected: not "the same").
+**Known limit**: a saved list of visible columns hides columns added later (see the risk in plan.md).
+
 No NEEDS CLARIFICATION items remain.

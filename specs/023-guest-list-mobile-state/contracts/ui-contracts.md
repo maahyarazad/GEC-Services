@@ -18,7 +18,7 @@ Behaviour:
 
 ## `GuestListPanel` (call site)
 - Phone (`isMobile`): `defaultVisibleFields={['first_name','last_name','active_member','qr','_']}`, `visibilityStorageKey="gec.guestList.visibleColumns.mobile.v1"`.
-- Desktop: neither prop.
+- Desktop: `visibilityStorageKey="gec.guestList.visibleColumns.desktop.v1"` and no `defaultVisibleFields` (every column unless a choice is saved).
 - Renders the grid whenever an event is selected and the list is not in an event-switch load; a background refresh does not hide the grid.
 
 ## `EventSearch.fetchGuestList` (public/src/components/Dashboard/WhatsApp/EventSearch.jsx)

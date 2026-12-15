@@ -21,7 +21,8 @@ Covers: defaults, saved choice, unknown names dropped, empty or corrupt storage,
 7. **Page past the end**: on the last page with one row, filter so that row is the only match on a later page, then remove or complete it. The grid shows the nearest valid page, not an empty one.
 8. **Rapid check-ins**: complete three guests in quick succession. Final list is correct and the view is unchanged.
 9. **Event switch**: select another event. Filters, sort and page reset; the phone column choice remains. Switch events during a refresh: the new event's list is shown, never the old one's.
-10. **Other screens**: open one other `CustomDataGrid` screen (e.g. Member Cards). Columns, filters and paging behave as before.
+10. **Desktop view (US4)**: at 1280px, filter on a last name, sort a column, set page size 25 and go to page 2 if there is one, and hide one column (e.g. Phone Number). Press Complete Attendance on a guest. Expect: no spinner replaces the grid; the guest shows as attended; filter, sort, page, page size and the hidden column are unchanged. Reload: the column is still hidden and all other columns are shown. Select another event: the column stays hidden, filter, sort and page reset. Resize to 390px: the phone columns appear (the phone choice, not the desktop one) and the filter stays; resize back: the desktop choice returns. Fresh browser profile (or cleared site data): all columns show on desktop.
+11. **Other screens**: open one other `CustomDataGrid` screen (e.g. Member Cards). Columns, filters and paging behave as before.
 
 ## Expected outcomes
 Map to SC-001 to SC-005 in [spec.md](spec.md); interface details in [contracts/ui-contracts.md](contracts/ui-contracts.md) and the stored value in [data-model.md](data-model.md).

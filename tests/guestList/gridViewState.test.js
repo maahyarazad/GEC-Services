@@ -154,3 +154,40 @@ test("clampPage: no rows, negative or invalid input gives page 0", async () => {
   assert.equal(clampPage(1, 0, 100), 0);
   assert.equal(clampPage(1, 25, undefined), 0);
 });
+
+// ── Desktop configuration (feature 023, US4): a storage key but no default set ──────────────────
+
+test("desktop: nothing saved and no defaults shows every column", async () => {
+  const { resolveVisibleFields } = await load();
+  const set = resolveVisibleFields({ allFields: ALL, defaults: undefined, saved: null });
+  assert.deepEqual([...set], ALL);
+});
+
+test("desktop: a saved subset is the only thing shown", async () => {
+  const { resolveVisibleFields } = await load();
+  const set = resolveVisibleFields({ allFields: ALL, defaults: undefined, saved: ["id", "first_name", "last_name"] });
+  assert.deepEqual([...set].sort(), ["first_name", "id", "last_name"]);
+});
+
+test("desktop: a column added after the choice was saved stays hidden (known limit)", async () => {
+  const { resolveVisibleFields } = await load();
+  const saved = ["id", "first_name", "last_name", "active_member", "qr", "_"];
+  const set = resolveVisibleFields({ allFields: [...ALL, "history"], defaults: undefined, saved });
+  assert.equal(set.has("history"), false);
+  assert.equal(set.size, saved.length);
+});
+
+test("desktop: a saved list holding only removed columns shows every column", async () => {
+  const { resolveVisibleFields } = await load();
+  const set = resolveVisibleFields({ allFields: ALL, defaults: undefined, saved: ["gone", "also_gone"] });
+  assert.deepEqual([...set], ALL);
+});
+
+test("phone and desktop keys keep separate choices", async () => {
+  const { saveVisibleFields, loadVisibleFields } = await load();
+  const storage = fakeStorage();
+  saveVisibleFields(storage, "gec.guestList.visibleColumns.mobile.v1", ["first_name"]);
+  saveVisibleFields(storage, "gec.guestList.visibleColumns.desktop.v1", ["id", "qr"]);
+  assert.deepEqual(loadVisibleFields(storage, "gec.guestList.visibleColumns.mobile.v1"), ["first_name"]);
+  assert.deepEqual(loadVisibleFields(storage, "gec.guestList.visibleColumns.desktop.v1"), ["id", "qr"]);
+});

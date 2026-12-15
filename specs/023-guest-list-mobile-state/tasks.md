@@ -8,8 +8,9 @@
 
 ## Format: `[ID] [P?] [Story] Description`
 - **[P]**: can run in parallel (different files, no dependency on an unfinished task)
-- **[Story]**: US1 to US3 from `spec.md`
-- Phase order follows priority: US1 (P1), US3 (P1), US2 (P2). US3 is independent of US1/US2; US2 builds on US1.
+- **[Story]**: US1 to US4 from `spec.md`
+- Phase order follows priority: US1 (P1), US3 (P1), US2 (P2), US4 (P2). US3 is independent of US1/US2; US2 builds on US1; US4 builds on US2 and US3.
+- T001 to T017 were generated and mostly done before the desktop amendment (US4, 2026-12-15). Their IDs are kept as they are; the new phase and its tasks (T018 to T022) are added after them, so IDs are stable rather than in phase order.
 
 ## Path conventions
 Front end only, in `public/src/`. Tests and the test script live at the repo root (`tests/`, `package.json`), as for feature 022.
@@ -77,24 +78,41 @@ Front end only, in `public/src/`. Tests and the test script live at the repo roo
 
 ---
 
-## Phase 6: Polish & cross-cutting
+## Phase 6: User Story 4 - Desktop Guest List keeps its view too (P2)
+
+**Goal**: on the desktop layout the Guest List keeps its page, sort, filters, page size and columns across a refresh (already provided by US3's background refresh, which does not depend on the layout) and now also remembers the user's column choice, separately from the phone choice. With nothing saved, desktop still shows every column.
+
+**Independent test**: `quickstart.md` scenario 10.
+
+- [X] T018 [P] [US4] In `tests/guestList/gridViewState.test.js` add tests for the desktop configuration (no defaults, a storage key): `resolveVisibleFields` with `defaults` undefined and `saved: null` returns every column; with a saved subset returns only that subset; a column that is not in the saved list stays hidden (documents the known limit in `plan.md`); a saved list holding only removed columns returns every column. Run `npm run test:guestlist` Done: 5 desktop-configuration tests added; `npm run test:guestlist` passes (24 tests).
+- [X] T019 [US4] In `public/src/components/Dashboard/WhatsApp/GuestListPanel.jsx` add the module constant `GUEST_LIST_DESKTOP_COLUMNS_KEY = 'gec.guestList.visibleColumns.desktop.v1'` next to the phone constants and change the grid prop to `visibilityStorageKey={isMobile ? GUEST_LIST_MOBILE_COLUMNS_KEY : GUEST_LIST_DESKTOP_COLUMNS_KEY}`. Keep `defaultVisibleFields={isMobile ? GUEST_LIST_MOBILE_FIELDS : undefined}` so desktop has no default set. Update the comment above the constants to say both layouts keep their own saved choice Done: `GUEST_LIST_DESKTOP_COLUMNS_KEY` added; desktop passes it and no default set.
+- [X] T020 [US4] Confirm by reading the code that no desktop-only path discards the grid on a refresh: `grep -rn "setGuestListLoading" public/src` must show it dispatched only from `EventSearch.jsx` (foreground loads only, per T007), and `handleSelect` must be the only caller of `fetchGuestList` without `{ background: true }`. Also confirm the desktop `<EventSearch />` in `GuestListPanel.jsx` is rendered inline and is never unmounted by a refresh. Fix anything that does not hold and note the result under this task Done: `setGuestListLoading` is dispatched only in `EventSearch.jsx` (inside the foreground branch); `handleSelect` is the only caller of `fetchGuestList` without `{ background: true }`; the desktop `<EventSearch />` is inline in the non-mobile branch; `GuestListPanel` is rendered unconditionally inside its `SlideMenu`, so nothing remounts it on a refresh.
+- [ ] T021 [US4] Check `quickstart.md` scenario 10 at 1280px: filter, sort, page 2, hide a column, press Complete Attendance (own and from a second device), reload, switch event, resize to 390px and back, and a fresh profile with nothing saved (all columns shown). Confirm in dev tools that the phone and desktop keys hold different values
+
+**Checkpoint**: both layouts keep their view and their own saved columns.
+
+---
+
+## Phase 7: Polish & cross-cutting
 
 - [X] T015 Run `npm run test:guestlist` and `npm run test:push` at the repo root (the push tests must still pass), then `cd public && npx eslint src/components/CustomDataGrid.jsx src/components/utils/gridViewState.js src/components/Dashboard/WhatsApp/EventSearch.jsx src/components/Dashboard/WhatsApp/GuestListPanel.jsx` and `npm run build`; fix anything introduced by this feature. Result: both test scripts pass, the build passes, and eslint reports only prop-types errors for the three new props (the file declares no prop-types anywhere) plus problems that were already there
-- [ ] T016 Regression check (`quickstart.md` scenario 10): open one other `CustomDataGrid` screen (e.g. `public/src/components/Sections/MemberCardDataGrid.jsx`) and confirm its columns, filters, sorting and paging behave as before, and that the Event Logs panel (`EventLogsPanel.jsx`) still pages correctly **OPEN: manual browser check, not run (Chrome extension not connected).**
-- [ ] T017 Run the full `quickstart.md` once more on a 390px viewport and a 1280px viewport and tick off SC-001 to SC-005 in `spec.md` **OPEN: manual browser check, not run (Chrome extension not connected).**
+- [ ] T016 Regression check (`quickstart.md` scenario 11, was 10 before the desktop scenario was added): open one other `CustomDataGrid` screen (e.g. `public/src/components/Sections/MemberCardDataGrid.jsx`) and confirm its columns, filters, sorting and paging behave as before, and that the Event Logs panel (`EventLogsPanel.jsx`) still pages correctly **OPEN: manual browser check, not run (Chrome extension not connected).**
+- [ ] T017 Run the full `quickstart.md` once more on a 390px viewport and a 1280px viewport and tick off SC-001 to SC-006 in `spec.md`
+- [X] T022 After US4, re-run `npm run test:guestlist`, `npm run test:push`, `cd public && npm run build` and `npx eslint` on `src/components/Dashboard/WhatsApp/GuestListPanel.jsx`; the only eslint findings allowed are the ones that were there before this feature **OPEN: manual browser check, not run (Chrome extension not connected).** Done: `test:guestlist` (24) and `test:push` (50) pass; build passes; eslint on `GuestListPanel.jsx` shows the same 3 prop-types errors as before.
 
 ---
 
 ## Dependencies & execution order
 - Phase 1, then Phase 2 (T002 and T003 in order: tests first, then the module), then the stories, then Polish.
-- US1 (T004 to T006) needs T003. US3 (T007 to T011) needs T003 only for T010. US2 (T012 to T014) needs T004 and T005 (same props and call site).
-- T004, T010 and T012 all edit `CustomDataGrid.jsx`, and T005 and T013 both edit `GuestListPanel.jsx`: do them in order, not in parallel.
+- US1 (T004 to T006) needs T003. US4 (T018 to T021) needs T012 and T013 (the storage-key prop and its call site) and T007 to T009 (background refresh); T018 can start any time after T003. US3 (T007 to T011) needs T003 only for T010. US2 (T012 to T014) needs T004 and T005 (same props and call site).
+- T004, T010 and T012 all edit `CustomDataGrid.jsx`, and T005, T013 and T019 all edit `GuestListPanel.jsx`: do them in order, not in parallel.
 
 ## Parallel opportunities
-- T002 can be written while the module skeleton is being created, but T003 completes it.
+- T002 can be written while the module skeleton is being created, but T003 completes it. T018 only touches the test file, so it can run alongside T019.
 - US3's `EventSearch.jsx` work (T007 to T009) touches different files from US1's work (T004, T005), so one person can do US1 while another does T007 to T009. T010 then waits for T004.
 
 ## Implementation strategy
 - **MVP**: Phases 1, 2 and 3 (US1) deliver the phone columns. Phase 4 (US3) is the other P1 and the one that removes the most friction at the door; shipping Phases 1 to 4 is the recommended first release.
 - Phase 5 (US2) adds persistence and can follow separately.
+- Phase 6 (US4) is small once US2 and US3 are in: one constant and one prop change (T019), a unit test (T018) and two checks (T020, T021). It can ship with them or right after.
 - Each phase ends with a manual check from `quickstart.md`, so every increment can be demonstrated on its own.

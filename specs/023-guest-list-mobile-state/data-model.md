@@ -18,11 +18,22 @@ No database or API change. All state is in the browser.
 - if nothing is left: use the default set
 - the default set is itself filtered to existing columns, so a renamed column cannot produce an empty grid
 
+## Persisted: desktop column choice (US4)
+Same shape as the phone choice, with its own key.
+
+| Item | Value |
+|------|-------|
+| Key | `gec.guestList.visibleColumns.desktop.v1` |
+| Value | JSON array of visible column `field` names |
+| Scope | per device, desktop layout only, shared by all events |
+| Written / read | whenever the user changes columns on desktop / when the grid mounts on desktop or the layout switches to desktop |
+| Validation | same as the phone choice; with no valid saved value, every column is shown |
+
 ## Defaults
 | Layout | Visible columns |
 |--------|-----------------|
 | Phone (below `md`) | `first_name`, `last_name`, `active_member`, `qr`, `_` (Actions), in column-definition order |
-| Desktop | all columns (today's behaviour; nothing stored) |
+| Desktop | all columns (today's behaviour) until the user changes them; then the saved desktop choice |
 
 ## In memory (not persisted): grid view state
 Held by `CustomDataGrid` while it stays mounted: page, page size, sort model, filter list, visible fields. Reset when the grid remounts, which happens only when the selected event changes (`key={eid}`) or the page is left.
@@ -31,7 +42,7 @@ Held by `CustomDataGrid` while it stays mounted: page, page size, sort model, fi
 | Trigger | Page / page size | Sort | Filters | Visible columns |
 |---------|------------------|------|---------|-----------------|
 | Complete Attendance refresh (own or other device) | kept; page clamped if past the end | kept | kept | kept |
-| Select a different event | reset | reset | reset | phone: from storage; desktop: all |
-| Change columns on phone | unchanged | unchanged | unchanged | updated and saved |
+| Select a different event | reset | reset | reset | from storage for the current layout (desktop: all columns if nothing saved) |
+| Change columns (either layout) | unchanged | unchanged | unchanged | updated and saved under that layout's key |
 | Resize across the `md` breakpoint | kept | kept | kept | re-resolved for the new layout |
-| Reload page | reset | reset | reset | phone: from storage |
+| Reload page | reset | reset | reset | from storage for the current layout |
