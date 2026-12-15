@@ -69,4 +69,9 @@
 .slide-menu__content {
   padding: 16px;
   flex-grow: 1;
+}
+@media (max-width: 768px) {
+  .slide-menu__content {
+    padding: 2px;
+  }
 }/*# sourceMappingURL=SlideMenu.css.map */

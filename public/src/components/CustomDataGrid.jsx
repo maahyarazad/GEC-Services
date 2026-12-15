@@ -397,6 +397,15 @@ function GridToolbar({ columns, filters, onFiltersChange, visibleFields, onVisib
         borderBottom: '1px solid',
         borderColor: 'divider',
         minHeight: 48,
+        // Phone layout: keep the toolbar on screen while the rows scroll under it.
+        // `top` is 0 unless a host (SlideMenu) sets --grid-sticky-top to clear its own sticky header.
+        // This only works because the outer Paper uses `overflow: clip` on phones (see below).
+        ...(isMobile && {
+          position: 'sticky',
+          top: 'var(--grid-sticky-top, 0px)',
+          zIndex: 5,
+          bgcolor: 'background.paper',
+        }),
       }}
     >
       {/* Filter button — icon-only on mobile */}
@@ -569,7 +578,7 @@ function MobileCardView({ rows, columns, loading, onRowClick, selectedRowId }) {
   }
 
   return (
-    <Stack spacing={1.5} sx={{ p: 1.5 }}>
+    <Stack spacing={0.5} sx={{ p: 0.5 }}>
       {rows.map((row) => (
         <Card
           key={row.id}
@@ -590,7 +599,7 @@ function MobileCardView({ rows, columns, loading, onRowClick, selectedRowId }) {
             }),
           }}
         >
-          <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+          <CardContent sx={{ p: 1.5, '&:last-child': { pb: 0 } }}>
             <Stack spacing={1}>
               {columns.map((col, idx) => (
                 <Box key={col.field}>
@@ -851,6 +860,10 @@ const CustomDataGrid = ({
         height: '100%',
         borderRadius: 1,
         overflow: 'hidden',
+        // `overflow: hidden` makes the Paper a scroll container, so the sticky toolbar would stick to
+        // it instead of to the page / panel that actually scrolls. `clip` clips the same way (rounded
+        // corners included) without becoming a scroll container. Older browsers keep `hidden`.
+        ...(isMobile && { '@supports (overflow: clip)': { overflow: 'clip' } }),
         ...sx,
       }}
     >
