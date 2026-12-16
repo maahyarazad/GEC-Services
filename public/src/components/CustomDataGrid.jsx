@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { resolveVisibleFields, loadVisibleFields, saveVisibleFields, clampPage } from './utils/gridViewState';
 import {
   Box,
   Table,
@@ -396,6 +397,15 @@ function GridToolbar({ columns, filters, onFiltersChange, visibleFields, onVisib
         borderBottom: '1px solid',
         borderColor: 'divider',
         minHeight: 48,
+        // Phone layout: keep the toolbar on screen while the rows scroll under it.
+        // `top` is 0 unless a host (SlideMenu) sets --grid-sticky-top to clear its own sticky header.
+        // This only works because the outer Paper uses `overflow: clip` on phones (see below).
+        ...(isMobile && {
+          position: 'sticky',
+          top: 'var(--grid-sticky-top, 0px)',
+          zIndex: 5,
+          bgcolor: 'background.paper',
+        }),
       }}
     >
       {/* Filter button — icon-only on mobile */}
@@ -568,7 +578,7 @@ function MobileCardView({ rows, columns, loading, onRowClick, selectedRowId }) {
   }
 
   return (
-    <Stack spacing={1.5} sx={{ p: 1.5 }}>
+    <Stack spacing={0.5} sx={{ p: 0.5 }}>
       {rows.map((row) => (
         <Card
           key={row.id}
@@ -589,7 +599,7 @@ function MobileCardView({ rows, columns, loading, onRowClick, selectedRowId }) {
             }),
           }}
         >
-          <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+          <CardContent sx={{ p: 1.5, '&:last-child': { pb: 0 } }}>
             <Stack spacing={1}>
               {columns.map((col, idx) => (
                 <Box key={col.field}>
@@ -646,6 +656,15 @@ function MobileCardView({ rows, columns, loading, onRowClick, selectedRowId }) {
 
 // ─── Main CustomDataGrid ──────────────────────────────────────────────────────
 
+// localStorage can throw just by being touched (blocked cookies, some private modes): treat that as "no storage".
+function getStorage() {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * CustomDataGrid
  *
@@ -667,6 +686,12 @@ function MobileCardView({ rows, columns, loading, onRowClick, selectedRowId }) {
  * @param {function} onSortModelChange
  * @param {Array}    filterItems           - [{ id, field, operator, value }]  (server-side filters)
  * @param {function} onFilterItemsChange   - called with updated filterItems array
+ *
+ * Column visibility (both optional; without them every column is visible and nothing is stored):
+ * @param {string[]} defaultVisibleFields  - column `field`s visible when nothing is saved
+ * @param {string}   visibilityStorageKey  - localStorage key that remembers the visible columns. When this key or
+ *                                           defaultVisibleFields changes while mounted, the visible columns are
+ *                                           re-resolved; page, sort and filters are left alone.
  *
  * Client-side mode: no need to pass server-side props; component handles pagination/sort/filter internally.
  */
@@ -697,6 +722,10 @@ const CustomDataGrid = ({
   onRowClick,
   selectedRowId,
   sx,
+
+  // Column visibility
+  defaultVisibleFields,
+  visibilityStorageKey,
 }) => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -707,8 +736,25 @@ const CustomDataGrid = ({
   const [internalSortModel, setInternalSortModel] = useState([]);
   const [internalFilters, setInternalFilters] = useState([]);
 
-  // Column visibility
-  const [visibleFields, setVisibleFields] = useState(() => new Set(columns.map((c) => c.field)));
+  // Column visibility: saved choice (if a key is given) > defaultVisibleFields > every column.
+  const resolveFields = () => resolveVisibleFields({
+    allFields: columns.map((c) => c.field),
+    defaults: defaultVisibleFields,
+    saved: loadVisibleFields(getStorage(), visibilityStorageKey),
+  });
+  const visibilityScope = `${visibilityStorageKey ?? ''}::${defaultVisibleFields ? defaultVisibleFields.join('|') : ''}`;
+  const [visibleFields, setVisibleFields] = useState(resolveFields);
+  const [resolvedScope, setResolvedScope] = useState(visibilityScope);
+  if (resolvedScope !== visibilityScope) {
+    // The layout changed (e.g. phone <-> desktop) so the key / defaults changed: pick the matching columns
+    // right away, in the same render. Page, sort and filters live in their own state and are not touched.
+    setResolvedScope(visibilityScope);
+    setVisibleFields(resolveFields());
+  }
+  const handleVisibilityChange = useCallback((next) => {
+    setVisibleFields(next);
+    if (visibilityStorageKey) saveVisibleFields(getStorage(), visibilityStorageKey, next);
+  }, [visibilityStorageKey]);
 
   // ── Resolve active state ───────────────────────────────────────────────────
   const isServerFilter = filterMode === 'server';
@@ -783,12 +829,17 @@ const CustomDataGrid = ({
     return result;
   }, [rows, isServerFilter, isServerSort, isServerPage, activeFilters, activeSortModel]);
 
+  // The page actually shown. After the data shrinks (a refresh, a filter) the stored page can be past the end;
+  // show the nearest valid page instead of an empty one. Only the shown page changes; the stored page is left
+  // alone, so rows that are briefly empty while loading do not reset it. Server pagination is the parent's: untouched.
+  const shownPage = isServerPage ? activePage : clampPage(activePage, activePageSize, processedRows.length);
+
   // Client-side pagination slice
   const pagedRows = useMemo(() => {
     if (isServerPage) return processedRows;
-    const start = activePage * activePageSize;
+    const start = shownPage * activePageSize;
     return processedRows.slice(start, start + activePageSize);
-  }, [isServerPage, processedRows, activePage, activePageSize]);
+  }, [isServerPage, processedRows, shownPage, activePageSize]);
 
   const effectiveTotal = isServerPage ? (totalRows ?? 0) : processedRows.length;
 
@@ -809,6 +860,10 @@ const CustomDataGrid = ({
         height: '100%',
         borderRadius: 1,
         overflow: 'hidden',
+        // `overflow: hidden` makes the Paper a scroll container, so the sticky toolbar would stick to
+        // it instead of to the page / panel that actually scrolls. `clip` clips the same way (rounded
+        // corners included) without becoming a scroll container. Older browsers keep `hidden`.
+        ...(isMobile && { '@supports (overflow: clip)': { overflow: 'clip' } }),
         ...sx,
       }}
     >
@@ -818,7 +873,7 @@ const CustomDataGrid = ({
           filters={activeFilters}
           onFiltersChange={handleFiltersChange}
           visibleFields={visibleFields}
-          onVisibilityChange={setVisibleFields}
+          onVisibilityChange={handleVisibilityChange}
         />
       )}
 
@@ -961,7 +1016,7 @@ const CustomDataGrid = ({
         <TablePagination
           component="div"
           count={effectiveTotal}
-          page={activePage}
+          page={shownPage}
           onPageChange={handlePageChange}
           rowsPerPage={activePageSize}
           onRowsPerPageChange={handleRowsPerPageChange}

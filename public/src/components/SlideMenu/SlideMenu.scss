@@ -83,5 +83,10 @@
   &__content {
     padding: 16px;
     flex-grow: 1;
+
+    // Same width at which SlideMenu.jsx makes the panel full screen (isMobile): use the width.
+    @media (max-width: 768px) {
+      padding: 2px;
+    }
   }
 }

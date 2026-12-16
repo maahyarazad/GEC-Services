@@ -1,35 +1,33 @@
 .login {
-  width: 100%;
-  height: 100dvh;
-  background-color: var(--light);
-  border: 16px solid var(--white);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
   position: relative;
+  display: grid;
+  place-items: center; /* card centred horizontally and vertically, on desktop and mobile */
+  width: 100%;
+  min-height: 100dvh; /* not `height`: a tall card grows the page instead of being cut off at the top */
+  padding: 0;
+  border: 16px solid var(--white);
+  background-color: var(--light);
   font-size: 15px;
+
   > div {
     width: 100%;
     max-width: 400px;
-    background-color: var(--white);
-    padding: 16px 32px;
+    padding: 20px 10px;
     border-radius: 8px;
-    box-shadow: rgba(100, 100, 111, 0.2) 0px 7px 29px 0px;
+    background-color: var(--white);
+    box-shadow: rgba(100, 100, 111, 0.2) 0 7px 29px 0;
+
     > form {
       margin-top: 16px;
-      gap: 0 0 8px;
-      
+
       > img {
         height: 209px;
         border-radius: 4px;
         filter: brightness(160%);
-
       }
-      > div {
-        > input {
-          width: 100%;
-        }
+
+      > div > input {
+        width: 100%;
       }
     }
   }
@@ -37,38 +35,22 @@
 
 @media only screen and (max-width: 767px) {
   .login {
-    position: relative;
     border: none;
-    > div {
-      width: 80%;
-      > form {
 
 
-       > img {
-         height: 174px;
-         border-radius: 4px;
-         filter: brightness(160%);
-
-       }
-
-     }
-    }
+     > div {
+    max-width: 95vw;
+    
+  }
 
     /* Google-style mobile sizing: ~48dp touch targets and 16px font
        (16px also avoids iOS zoom-on-focus). */
-    .form-control {
-      min-height: 52px;
-      font-size: 16px;
-      padding: 14px 16px;
-      border-radius: 8px;
-    }
-
+    .form-control,
     .MuiButton-root {
       min-height: 52px;
-      font-size: 16px;
-      padding: 12px 16px;
+      padding: 2px 4px;
       border-radius: 8px;
+      font-size: 16px;
     }
-
   }
 }

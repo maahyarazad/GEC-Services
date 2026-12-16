@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from "react";
+import React, {useEffect, useLayoutEffect, useRef, useState} from "react";
 import "./SlideMenu.css";
 
 
@@ -18,6 +18,22 @@ const SlideMenu = ({ isOpen, onClose, children, headerTitle }) => {
 
 
          const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 768);
+
+         // The header is sticky, so anything inside the panel that wants to pin itself to the top of
+         // the scrolling content (the data grid's toolbar on phones) must sit below it. Measure the
+         // header and publish its height as --grid-sticky-top, which CustomDataGrid reads.
+         const headerRef = useRef(null);
+         const [headerH, setHeaderH] = useState(0);
+         useLayoutEffect(() => {
+           const el = headerRef.current;
+           if (!el) return;
+           const measure = () => setHeaderH(el.offsetHeight);
+           measure();
+           if (typeof ResizeObserver === "undefined") return;
+           const observer = new ResizeObserver(measure);
+           observer.observe(el);
+           return () => observer.disconnect();
+         }, []);
         
           useEffect(() => {
             
@@ -43,9 +59,9 @@ const SlideMenu = ({ isOpen, onClose, children, headerTitle }) => {
 
 
       {/* Sliding menu */}
-      <div className={`slide-menu ${isOpen ? "open" : ""}`} style={{ width: isMobile ? "100%" : "90%" }} role="dialog" aria-modal="true">
+      <div className={`slide-menu ${isOpen ? "open" : ""}`} style={{ width: isMobile ? "100%" : "90%", "--grid-sticky-top": `${headerH}px` }} role="dialog" aria-modal="true">
         {/* Sticky header */}
-        <div className="slide-menu__header">
+        <div className="slide-menu__header" ref={headerRef}>
 
           <button
             className="slide-menu__close-button"
