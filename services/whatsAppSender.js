@@ -1081,7 +1081,7 @@ async function handleAutoResponse(
         simpleResponseTemplate,
         payload,
         null,
-        Number(event.id)
+        0
       );
 
       const insert = db.prepare(
