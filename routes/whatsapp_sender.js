@@ -913,7 +913,7 @@ router.post(
       console.log(`${Date.now()} - /webhooks/whatsapp - Request Body - ${JSON.stringify(req.body)}`);
       console.log(`${Date.now()} - /webhooks/whatsapp - OriginalRepliedMessageSid - ${OriginalRepliedMessageSid}`);
       
-      const { From, ButtonPayload, OriginalRepliedMessageSid } = req.body;
+      const { From, ButtonPayload, OriginalRepliedMessageSid, Body } = req.body;
 
 
       const response = new MessagingResponse();
@@ -922,7 +922,7 @@ router.post(
       res.writeHead(200, { "Content-Type": "text/xml" });
       res.end(response.toString());
 
-      await handleAutoResponse(From, ButtonPayload, OriginalRepliedMessageSid);
+      await handleAutoResponse(From, ButtonPayload, OriginalRepliedMessageSid, Body);
 
       // Fire and forget: save raw payload + log message to DB
       const saved = dbService.create("twilio_responses", {

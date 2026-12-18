@@ -18,11 +18,12 @@ const utc = require("dayjs/plugin/utc");
 const timezone = require("dayjs/plugin/timezone");
 const { generateQR_WhatsApp } = require("../services/qrGenerator");
 const { isObject, chunkArray } = require("../helpers/essentials");
-
+const {isUnsubscribeRequest} = require("../services/fuzzyMathcingService");
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
 const UAE_TZ = "Asia/Dubai";
+
 
 // Helper: parse any date string → UAE dayjs object
 const toUAE = (dateStr) => {
@@ -1065,7 +1066,7 @@ async function fetchTwilioMessagesDetails(sentMessages) {
 async function handleAutoResponse(
   From,
   ButtonPayload,
-  OriginalRepliedMessageSid
+  OriginalRepliedMessageSid, Body
 ) {
   try {
     const from = From.replace("whatsapp:", "");
@@ -1117,7 +1118,8 @@ async function handleAutoResponse(
       return;
     }
 
-    if (ButtonPayload === "UNSUBSCRIBE") {
+
+    if (ButtonPayload === 'UNSUBSCRIBE' || isUnsubscribeRequest(Body)) {
       const replyMessage =
         contact.language === "de"
           ? "Sie werden keine Nachrichten mehr von uns erhalten."
