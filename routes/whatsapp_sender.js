@@ -908,6 +908,8 @@ router.post(
   express.urlencoded({ extended: false }),
   async (req, res) => {
     try {
+
+      console.log(JSON.stringify(req.body));
       const { From, ButtonPayload, OriginalRepliedMessageSid } = req.body;
 
         // console.log(`${Date.now()} - /webhooks/whatsapp - Request - ${req.method} ${req.originalUrl}`);
