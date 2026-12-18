@@ -1078,36 +1078,10 @@ async function handleAutoResponse(
       return;
     }
 
-
-    if (ButtonPayload === "UNSUBSCRIBE") {
-      const replyMessage =
-        contact.language === "de"
-          ? "Sie werden keine Nachrichten mehr von uns erhalten."
-          : "You will no longer receive messages from us.";
-
-      const payload = { 1: replyMessage };
-
-      await sendMessageToPhone(
-        contact.phone,
-        simpleResponseTemplate,
-        payload,
-        null,
-        0
-      );
-
-      const insert = db.prepare(
-        `INSERT INTO unsubscribe_contacts (phone) VALUES (?)`
-      );
-      insert.run(from);
-      return;
-    }
-
-
     // console.log(`${Date.now()} - handleAutoResponse - From - ${From}`);
     // console.log(`${Date.now()} - handleAutoResponse - ButtonPayload - ${ButtonPayload}`);
     // console.log(`${Date.now()} - handleAutoResponse - OriginalRepliedMessageSid - ${OriginalRepliedMessageSid}`);
     // console.log(`${Date.now()} - handleAutoResponse - from - ${from}`);
-
 
     const [templatesResult, eventResult] = await Promise.allSettled([
       fetchContentTemplates(),
@@ -1140,6 +1114,29 @@ async function handleAutoResponse(
       console.error(
         `${Date.now()} - handleAutoResponse: auto-response template HX2535ccf3fbdd0d9dae5423f6e815123c not found`
       );
+      return;
+    }
+
+    if (ButtonPayload === "UNSUBSCRIBE") {
+      const replyMessage =
+        contact.language === "de"
+          ? "Sie werden keine Nachrichten mehr von uns erhalten."
+          : "You will no longer receive messages from us.";
+
+      const payload = { 1: replyMessage };
+
+      await sendMessageToPhone(
+        contact.phone,
+        simpleResponseTemplate,
+        payload,
+        null,
+        0
+      );
+
+      const insert = db.prepare(
+        `INSERT INTO unsubscribe_contacts (phone) VALUES (?)`
+      );
+      insert.run(from);
       return;
     }
 
