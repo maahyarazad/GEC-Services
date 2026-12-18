@@ -908,11 +908,13 @@ router.post(
   express.urlencoded({ extended: false }),
   async (req, res) => {
     try {
-      const { From, ButtonPayload, OriginalRepliedMessageSid } = req.body;
 
-        // console.log(`${Date.now()} - /webhooks/whatsapp - Request - ${req.method} ${req.originalUrl}`);
-        // console.log(`${Date.now()} - /webhooks/whatsapp - Request Body - ${JSON.stringify(req.body)}`);
-        // console.log(`${Date.now()} - /webhooks/whatsapp - OriginalRepliedMessageSid - ${OriginalRepliedMessageSid}`);
+      // console.log(`${Date.now()} - /webhooks/whatsapp - Request - ${req.method} ${req.originalUrl}`);
+      // console.log(`${Date.now()} - /webhooks/whatsapp - Request Body - ${JSON.stringify(req.body)}`);
+      
+      const { From, ButtonPayload, OriginalRepliedMessageSid, Body } = req.body;
+      
+      // console.log(`${Date.now()} - /webhooks/whatsapp - OriginalRepliedMessageSid - ${OriginalRepliedMessageSid}`);
 
       const response = new MessagingResponse();
       response.message("");
@@ -920,7 +922,7 @@ router.post(
       res.writeHead(200, { "Content-Type": "text/xml" });
       res.end(response.toString());
 
-      await handleAutoResponse(From, ButtonPayload, OriginalRepliedMessageSid);
+      await handleAutoResponse(From, ButtonPayload, OriginalRepliedMessageSid, Body);
 
       // Fire and forget: save raw payload + log message to DB
       const saved = dbService.create("twilio_responses", {

@@ -16,13 +16,14 @@ const path = require("path");
 const dayjs = require("dayjs");
 const utc = require("dayjs/plugin/utc");
 const timezone = require("dayjs/plugin/timezone");
-const {generateQR_WhatsApp} = require("../services/qrGenerator");
-const {isObject, chunkArray} = require('../helpers/essentials');
-
+const { generateQR_WhatsApp } = require("../services/qrGenerator");
+const { isObject, chunkArray } = require("../helpers/essentials");
+const {isUnsubscribeRequest} = require("../services/fuzzyMathcingService");
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
 const UAE_TZ = "Asia/Dubai";
+
 
 // Helper: parse any date string → UAE dayjs object
 const toUAE = (dateStr) => {
@@ -64,10 +65,16 @@ const otpSender = async (req) => {
       }),
     });
 
-    console.log(`${Date.now()} - WhatsApp message sent:`, whatsapp_sender_result);
+    console.log(
+      `${Date.now()} - WhatsApp message sent:`,
+      whatsapp_sender_result
+    );
     return { status: true, result: whatsapp_sender_result.status };
   } catch (error) {
-    console.error(`${Date.now()} - WhatsApp sender error:`, error.message || error);
+    console.error(
+      `${Date.now()} - WhatsApp sender error:`,
+      error.message || error
+    );
     return { status: false, result: error.message || error };
   }
 };
@@ -131,7 +138,6 @@ async function enrichPhoneListWithContactData(phoneList, db) {
   return enrichedList;
 }
 
-
 // Helper to detect placeholders in body/
 function hasPlaceholders(text) {
   return /{{\s*[^}]+\s*}}/.test(text);
@@ -140,7 +146,7 @@ function hasPlaceholders(text) {
 const contactBookData = (conditions, useAudience, eventId, contentSid) => {
   const params = { eventId: Number(eventId) };
   params.language = conditions.language.slice(0, 2);
-  params.contentSid = contentSid
+  params.contentSid = contentSid;
 
   let query = "";
 
@@ -242,7 +248,10 @@ const messageSender = async (req) => {
         const phoneNumber = parsePhoneNumberFromString(el.phone);
 
         if (!phoneNumber || !phoneNumber.isValid()) {
-          console.error(`${Date.now()} - Error sending message to ${el.phone}:`, error);
+          console.error(
+            `${Date.now()} - Error sending message to ${el.phone}:`,
+            error
+          );
           dbService.create("error_log", {
             error: error.toString(),
             origin_function: "sendMessageToPhone",
@@ -251,16 +260,19 @@ const messageSender = async (req) => {
         }
 
         if (process.env.ENVIRONMENT === "PRODUCTION") {
-            return await sendMessageToPhone(
-                el.phone,
-                template,
-                payload,
-                el,
-                eventId
-            );
+          return await sendMessageToPhone(
+            el.phone,
+            template,
+            payload,
+            el,
+            eventId
+          );
         }
       } catch (err) {
-        console.error(`${Date.now()} - Error sending message to ${el.phone}:`, err);
+        console.error(
+          `${Date.now()} - Error sending message to ${el.phone}:`,
+          err
+        );
         dbService.create("error_log", {
           error: `Error sending message to ${el.phone} - ${err.toString()}`,
           origin_function: "sendMessageToPhone",
@@ -271,20 +283,21 @@ const messageSender = async (req) => {
     };
 
     if (useGuestList) {
-
       const query = `SELECT * FROM contact_book WHERE id IN(
              SELECT contact_book_id FROM event_guest_list WHERE event_id = ? and language = ? )`;
       const stmt = db.prepare(query);
       const result = stmt.all([Number(eventId), template.language.slice(0, 2)]);
 
-        await Promise.all(
-            result.map(async (x) => {
-                x.qr_code_url = await generateQR_WhatsApp(Number(x.id), Number(eventId));
-            })
-        );
+      await Promise.all(
+        result.map(async (x) => {
+          x.qr_code_url = await generateQR_WhatsApp(
+            Number(x.id),
+            Number(eventId)
+          );
+        })
+      );
 
-        
-        await Promise.all(result.map((x) => safeSendMessage(x, eventId)));
+      await Promise.all(result.map((x) => safeSendMessage(x, eventId)));
     }
 
     if (useContactBook) {
@@ -294,7 +307,12 @@ const messageSender = async (req) => {
         conditions.language = template.language;
       }
 
-      const contactBook = contactBookData(conditions, useAudience, eventId, template.sid);
+      const contactBook = contactBookData(
+        conditions,
+        useAudience,
+        eventId,
+        template.sid
+      );
 
       let batchSize = 10; // safe batch size below max throughput
       let delayMs = 1 * 60 * 1000; // 1 minute
@@ -308,37 +326,48 @@ const messageSender = async (req) => {
       for (let i = 0; i < batches.length; i++) {
         const batch = batches[i];
 
-        console.log(`${Date.now()} - Sending batch ${i + 1} of ${batches.length}...`);
+        console.log(
+          `${Date.now()} - Sending batch ${i + 1} of ${batches.length}...`
+        );
         await Promise.all(batch.map((x) => safeSendMessage(x, eventId)));
         console.log(`${Date.now()} - Batch ${i + 1} sent.`);
 
         // Delay before sending next batch except after last batch
         if (i < batches.length - 1) {
           console.log(
-            `${Date.now()} - Waiting ${delayMs / 60000} minutes before next batch...`
+            `${Date.now()} - Waiting ${
+              delayMs / 60000
+            } minutes before next batch...`
           );
           await new Promise((resolve) => setTimeout(resolve, delayMs));
         }
       }
     } else {
+      const templateType = Object.keys(template?.types)?.[0];
+      const enrichedPhoneList = await enrichPhoneListWithContactData(
+        phoneList,
+        db
+      );
 
-        const templateType = Object.keys(template?.types)?.[0];
-        const enrichedPhoneList = await enrichPhoneListWithContactData(phoneList, db);
-        
-        if (templateType && templateType === 'twilio/media') {
-            await Promise.all(
-                enrichedPhoneList.map(async (x) => {
-                    x.qr_code_url = await generateQR_WhatsApp(Number(x.contactId), Number(eventId));
-                })
+      if (templateType && templateType === "twilio/media") {
+        await Promise.all(
+          enrichedPhoneList.map(async (x) => {
+            x.qr_code_url = await generateQR_WhatsApp(
+              Number(x.contactId),
+              Number(eventId)
             );
-        }
+          })
+        );
+      }
 
-        await Promise.all(enrichedPhoneList.map((x) => safeSendMessage(x, eventId)));
+      await Promise.all(
+        enrichedPhoneList.map((x) => safeSendMessage(x, eventId))
+      );
     }
 
     return { status: true };
   } catch (error) {
-    console.error(`${Date.now()} - WhatsApp sender error:`, error); 
+    console.error(`${Date.now()} - WhatsApp sender error:`, error);
     // You can decide whether to return false or not here.
   }
 };
@@ -416,10 +445,13 @@ async function sendMessageToPhone(
             });
 
             if (stringBuilder === "") {
-                contentVariables[key] = payload[key];
+              contentVariables[key] = payload[key];
             } else {
-               // If the ContactPayload doesn't have the value of the Template we simple make it empty 
-              contentVariables[key] = stringBuilder.trimEnd() === 'null' ? '' : stringBuilder.trimEnd();;
+              // If the ContactPayload doesn't have the value of the Template we simple make it empty
+              contentVariables[key] =
+                stringBuilder.trimEnd() === "null"
+                  ? ""
+                  : stringBuilder.trimEnd();
             }
           } else {
             contentVariables[key] = payload[key];
@@ -451,7 +483,7 @@ async function sendMessageToPhone(
         // } else if (typeof data.media === "string") {
         //   messageOptions.mediaUrl = data.media;
         // }
-        
+
         break;
       case "twilio/list-picker":
         break;
@@ -468,7 +500,7 @@ async function sendMessageToPhone(
     }
 
     const result = await twilioClient.messages.create(messageOptions);
-    
+
     await Promise.resolve(
       db
         .prepare(
@@ -613,7 +645,11 @@ const fetchContentTemplates = async ({ force = false } = {}) => {
 
   const generation = templateListGeneration;
   const inFlight = templateListInFlight;
-  if (inFlight && inFlight.generation === generation && (!force || inFlight.forced)) {
+  if (
+    inFlight &&
+    inFlight.generation === generation &&
+    (!force || inFlight.forced)
+  ) {
     return inFlight.promise;
   }
 
@@ -622,7 +658,10 @@ const fetchContentTemplates = async ({ force = false } = {}) => {
   entry.promise = (async () => {
     try {
       const templates = await twilioClient.content.v1.contents.list();
-      if (generation === templateListGeneration && seq > templateListStoredSeq) {
+      if (
+        generation === templateListGeneration &&
+        seq > templateListStoredSeq
+      ) {
         templateListStoredSeq = seq;
         templateListCache.set(TEMPLATE_LIST_KEY, templates);
       }
@@ -724,11 +763,7 @@ function decodeCursor(str) {
   const cursor = {};
   for (const [key, value] of Object.entries(parsed)) {
     if (!CURSOR_SOURCES.includes(key)) throw new InvalidCursorError();
-    if (
-      !value ||
-      typeof value.ts !== "string" ||
-      !Number.isInteger(value.id)
-    ) {
+    if (!value || typeof value.ts !== "string" || !Number.isInteger(value.id)) {
       throw new InvalidCursorError();
     }
     cursor[key] = { ts: value.ts, id: value.id };
@@ -784,8 +819,10 @@ const SENT_ORDER = `
 
 const sentFirstStmt = db.prepare(SENT_SELECT + SENT_ORDER);
 const sentAfterStmt = db.prepare(
-  SENT_SELECT + `
-    AND (td.metadata_createdAt, td.id) < (?, ?)` + SENT_ORDER
+  SENT_SELECT +
+    `
+    AND (td.metadata_createdAt, td.id) < (?, ?)` +
+    SENT_ORDER
 );
 
 // payload ->> 'WaId' must match idx_tr_waid / idx_tr_waid_received exactly.
@@ -804,8 +841,10 @@ const RECEIVED_ORDER = `
 
 const receivedFirstStmt = db.prepare(RECEIVED_SELECT + RECEIVED_ORDER);
 const receivedAfterStmt = db.prepare(
-  RECEIVED_SELECT + `
-    AND (tr.received_at, tr.id) < (?, ?)` + RECEIVED_ORDER
+  RECEIVED_SELECT +
+    `
+    AND (tr.received_at, tr.id) < (?, ?)` +
+    RECEIVED_ORDER
 );
 
 const clampLimit = (limit) => {
@@ -914,7 +953,9 @@ async function fetchHistory(phone, { limit, cursor } = {}) {
 
     // Display order: oldest → newest by the time shown in the bubble.
     // Array.prototype.sort is stable, and `page` is newest-first, so reverse first.
-    page.reverse().sort((a, b) => a.received_at.valueOf() - b.received_at.valueOf());
+    page
+      .reverse()
+      .sort((a, b) => a.received_at.valueOf() - b.received_at.valueOf());
 
     // The next cursor pins BOTH sources (research R10), so an older page can't
     // change when new messages arrive, which is what makes it cacheable.
@@ -963,17 +1004,14 @@ async function fetchHistory(phone, { limit, cursor } = {}) {
   }
 }
 
-
 function fetchEvent(OriginalRepliedMessageSid) {
   return new Promise((resolve, reject) => {
     try {
-      
-      const query = `SELECT event_id FROM twilio_template_message WHERE messageSid = ?`
+      const query = `SELECT event_id FROM twilio_template_message WHERE messageSid = ?`;
 
       const row = db.prepare(query).get(OriginalRepliedMessageSid);
 
-      resolve(Number(row.event_id ));
-
+      resolve(Number(row.event_id));
     } catch (error) {
       console.error(`${Date.now()} - Failed to fetch event:`, error);
       reject(error);
@@ -1006,7 +1044,9 @@ async function fetchTwilioMessagesDetails(sentMessages) {
       };
     } catch (error) {
       console.error(
-        `${Date.now()} - Failed to fetch Twilio message for SID ${msg.messageSid}:`,
+        `${Date.now()} - Failed to fetch Twilio message for SID ${
+          msg.messageSid
+        }:`,
         error
       );
       return {
@@ -1023,38 +1063,43 @@ async function fetchTwilioMessagesDetails(sentMessages) {
   return results;
 }
 
-async function handleAutoResponse(From, ButtonPayload, OriginalRepliedMessageSid) {
+async function handleAutoResponse(
+  From,
+  ButtonPayload,
+  OriginalRepliedMessageSid, Body
+) {
   try {
-    const from = From.replace("whatsapp:", "");    
+    const from = From.replace("whatsapp:", "");
+    const contact = db
+      .prepare(`SELECT * FROM contact_book WHERE phone = ?`)
+      .get(from);
+
+    if (!contact) {
+      console.error("fetchEvent failed:", "could not find the contact");
+      return;
+    }
 
     // console.log(`${Date.now()} - handleAutoResponse - From - ${From}`);
     // console.log(`${Date.now()} - handleAutoResponse - ButtonPayload - ${ButtonPayload}`);
     // console.log(`${Date.now()} - handleAutoResponse - OriginalRepliedMessageSid - ${OriginalRepliedMessageSid}`);
     // console.log(`${Date.now()} - handleAutoResponse - from - ${from}`);
-    
-    const contact = db
-    .prepare(`SELECT * FROM contact_book WHERE phone = ?`)
-    .get(from);
-        
-    if (!contact){
-        console.error('fetchEvent failed:', 'could not find the contact');
-        return;
-    } 
-        
+
     const [templatesResult, eventResult] = await Promise.allSettled([
-        fetchContentTemplates(),
-        fetchEvent(OriginalRepliedMessageSid)
+      fetchContentTemplates(),
+      fetchEvent(OriginalRepliedMessageSid),
     ]);
 
-    const templates = templatesResult.status === 'fulfilled' ? templatesResult.value : null;
-    const event_id = eventResult.status === 'fulfilled' ? eventResult.value : null;
+    const templates =
+      templatesResult.status === "fulfilled" ? templatesResult.value : null;
+    const event_id =
+      eventResult.status === "fulfilled" ? eventResult.value : null;
 
-    if (templatesResult.status === 'rejected') {
-        console.error('fetchContentTemplates failed:', templatesResult.reason);
+    if (templatesResult.status === "rejected") {
+      console.error("fetchContentTemplates failed:", templatesResult.reason);
     }
-    
-    if (eventResult.status === 'rejected') {
-        console.error('fetchEvent failed:', eventResult.reason);
+
+    if (eventResult.status === "rejected") {
+      console.error("fetchEvent failed:", eventResult.reason);
     }
 
     if (event_id === 0) {
@@ -1062,32 +1107,57 @@ async function handleAutoResponse(From, ButtonPayload, OriginalRepliedMessageSid
       return;
     }
 
-    const simpleResponseTemplate = templates.result.find((x) => x.sid === "HX2535ccf3fbdd0d9dae5423f6e815123c");
+    const simpleResponseTemplate = templates.result.find(
+      (x) => x.sid === "HX2535ccf3fbdd0d9dae5423f6e815123c"
+    );
 
     if (!simpleResponseTemplate) {
-      console.error(`${Date.now()} - handleAutoResponse: auto-response template HX2535ccf3fbdd0d9dae5423f6e815123c not found`);
+      console.error(
+        `${Date.now()} - handleAutoResponse: auto-response template HX2535ccf3fbdd0d9dae5423f6e815123c not found`
+      );
       return;
     }
-    
-    const event = db
-        .prepare(`SELECT * FROM events WHERE id = ?`)
-        .get(event_id);
+
+
+    if (ButtonPayload === 'UNSUBSCRIBE' || isUnsubscribeRequest(Body)) {
+      const replyMessage =
+        contact.language === "de"
+          ? "Sie werden keine Nachrichten mehr von uns erhalten."
+          : "You will no longer receive messages from us.";
+
+      const payload = { 1: replyMessage };
+
+      await sendMessageToPhone(
+        contact.phone,
+        simpleResponseTemplate,
+        payload,
+        null,
+        0
+      );
+
+      const insert = db.prepare(
+        `INSERT INTO unsubscribe_contacts (phone) VALUES (?)`
+      );
+      insert.run(from);
+      return;
+    }
+
+    const event = db.prepare(`SELECT * FROM events WHERE id = ?`).get(event_id);
 
     const guestTypes = ["expert_guest", "only_guest", "Wüstenkinder"];
 
-    const type = guestTypes.includes(contact.type) ? "guest" : "general";  
-    
+    const type = guestTypes.includes(contact.type) ? "guest" : "general";
+
     if (ButtonPayload === "ATTEND") {
-      
       const payload = { 1: event[`auto_response_${type}_${contact.language}`] };
 
-       await sendMessageToPhone(
-                contact.phone,
-                simpleResponseTemplate,
-                payload,
-                null,
-                Number(event.id)
-            );
+      await sendMessageToPhone(
+        contact.phone,
+        simpleResponseTemplate,
+        payload,
+        null,
+        Number(event.id)
+      );
 
       dbService.create("event_guest_list", {
         contact_book_id: Number(contact.id),
@@ -1096,82 +1166,66 @@ async function handleAutoResponse(From, ButtonPayload, OriginalRepliedMessageSid
     }
 
     if (ButtonPayload === "NOT_ATTEND") {
-          
-        const checkGuestListQuery = `SELECT 1 FROM event_guest_list WHERE contact_book_id = ? AND event_id = ?`
-        const stmt = db.prepare(checkGuestListQuery);
-        const onGuestList = stmt.get(Number(contact.id),Number(event.id));
+      const checkGuestListQuery = `SELECT 1 FROM event_guest_list WHERE contact_book_id = ? AND event_id = ?`;
+      const stmt = db.prepare(checkGuestListQuery);
+      const onGuestList = stmt.get(Number(contact.id), Number(event.id));
 
-        const replyMessageTemplate = contact.language === "de"  
-        ? templates.result.find((x) => x.sid === "HXa7da14800646269872ca57d98ead6770")
-        : templates.result.find((x) => x.sid === "HX8597c391e879a7eaa30af7e6a21e1d63");
-        
-        if(isObject(onGuestList)){
-            await sendMessageToPhone(
-                  contact.phone,
-                  replyMessageTemplate,
-                  {},
-                  null,
-                  Number(event.id)
-              );
-  
-            return;
-        }
-
-          const replyMessage = contact.language === "de" 
-          ? "Danke für deine Nachricht. Schade, dass es nicht klappt. Dann freue ich mich, dich beim nächsten Mal zu sehen." 
-          : "Thank you for your reply. Sad to hear that, but let's meet next time.";
-
-          const payload = { 1: replyMessage };
-
-          await sendMessageToPhone(
-                  contact.phone,
-                  simpleResponseTemplate,
-                  payload,
-                  null,
-                  Number(event.id)
-              );
-    }
-
-    if (ButtonPayload === "UNSUBSCRIBE") {
-        const replyMessage = contact.language === "de" 
-        ? "Sie werden keine Nachrichten mehr von uns erhalten."
-        : "You will no longer receive messages from us."; 
-         
-          const payload = { 1: replyMessage };
-
-           await sendMessageToPhone(
-                contact.phone,
-                simpleResponseTemplate,
-                payload,
-                null,
-                Number(event.id)
+      const replyMessageTemplate =
+        contact.language === "de"
+          ? templates.result.find(
+              (x) => x.sid === "HXa7da14800646269872ca57d98ead6770"
+            )
+          : templates.result.find(
+              (x) => x.sid === "HX8597c391e879a7eaa30af7e6a21e1d63"
             );
 
+      if (isObject(onGuestList)) {
+        await sendMessageToPhone(
+          contact.phone,
+          replyMessageTemplate,
+          {},
+          null,
+          Number(event.id)
+        );
 
-        const insert = db.prepare(`INSERT INTO unsubscribe_contacts (phone) VALUES (?)`);
-        insert.run(from);
+        return;
+      }
+
+      const replyMessage =
+        contact.language === "de"
+          ? "Danke für deine Nachricht. Schade, dass es nicht klappt. Dann freue ich mich, dich beim nächsten Mal zu sehen."
+          : "Thank you for your reply. Sad to hear that, but let's meet next time.";
+
+      const payload = { 1: replyMessage };
+
+      await sendMessageToPhone(
+        contact.phone,
+        simpleResponseTemplate,
+        payload,
+        null,
+        Number(event.id)
+      );
     }
 
     if (ButtonPayload === "CONFIRM") {
+      const deleteGuestListQuery = `DELETE FROM event_guest_list WHERE contact_book_id = ? AND event_id = ?`;
+      const stmt = db.prepare(deleteGuestListQuery);
+      stmt.run(Number(contact.id), Number(event.id));
 
-        const deleteGuestListQuery = `DELETE FROM event_guest_list WHERE contact_book_id = ? AND event_id = ?`;
-        const stmt = db.prepare(deleteGuestListQuery);          
-        stmt.run(Number(contact.id),Number(event.id));
+      const replyMessage =
+        contact.language === "de"
+          ? "Du wurdest von der Gästeliste entfernt."
+          : "You've been removed from the guest list.";
 
-        const replyMessage = contact.language === "de"
-            ? "Du wurdest von der Gästeliste entfernt."
-            : "You've been removed from the guest list.";
-
-        const payload = { 1: replyMessage };
-             await sendMessageToPhone(
-                contact.phone,
-                simpleResponseTemplate,
-                payload,
-                null,
-                Number(event.id)
-            );
+      const payload = { 1: replyMessage };
+      await sendMessageToPhone(
+        contact.phone,
+        simpleResponseTemplate,
+        payload,
+        null,
+        Number(event.id)
+      );
     }
-
   } catch (e) {
     console.error(`${Date.now()} -`, e);
   }
