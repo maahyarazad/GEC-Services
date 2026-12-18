@@ -1068,6 +1068,17 @@ async function handleAutoResponse(
   OriginalRepliedMessageSid
 ) {
   try {
+    const from = From.replace("whatsapp:", "");
+    const contact = db
+      .prepare(`SELECT * FROM contact_book WHERE phone = ?`)
+      .get(from);
+
+    if (!contact) {
+      console.error("fetchEvent failed:", "could not find the contact");
+      return;
+    }
+
+
     if (ButtonPayload === "UNSUBSCRIBE") {
       const replyMessage =
         contact.language === "de"
@@ -1091,21 +1102,12 @@ async function handleAutoResponse(
       return;
     }
 
-    const from = From.replace("whatsapp:", "");
 
     // console.log(`${Date.now()} - handleAutoResponse - From - ${From}`);
     // console.log(`${Date.now()} - handleAutoResponse - ButtonPayload - ${ButtonPayload}`);
     // console.log(`${Date.now()} - handleAutoResponse - OriginalRepliedMessageSid - ${OriginalRepliedMessageSid}`);
     // console.log(`${Date.now()} - handleAutoResponse - from - ${from}`);
 
-    const contact = db
-      .prepare(`SELECT * FROM contact_book WHERE phone = ?`)
-      .get(from);
-
-    if (!contact) {
-      console.error("fetchEvent failed:", "could not find the contact");
-      return;
-    }
 
     const [templatesResult, eventResult] = await Promise.allSettled([
       fetchContentTemplates(),
